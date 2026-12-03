@@ -1,5 +1,7 @@
 import React from 'react';
-import { render } from '@testing-library/react-native';
+import { fireEvent, render, waitFor } from '@testing-library/react-native';
+import { Image } from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 
 const fs = require('fs');
 const path = require('path');
@@ -10,6 +12,14 @@ import {
   isFlashSaleActive,
   resolveSupportContacts,
 } from '../services/api/companionService';
+import {
+  DEFAULT_SPLASH_BG_COLOR,
+  SPLASH_CACHE_STORAGE_KEY,
+  getCachedSplashSync,
+  hydrateSplashCache,
+  isSplashCampaignActive,
+  syncRemoteSplashCampaign,
+} from '../services/splash/splashCacheService';
 import { CoursesService } from '../services/api/coursesService';
 import { LessonsService } from '../services/api/lessonsService';
 import { CacheManager } from '../services/cache/cacheManager';
@@ -17,6 +27,7 @@ import { HttpClient } from '../services/api/httpClient';
 import { Env } from '../config/env';
 import { FlashSaleBanner } from '../components/home/FlashSaleBanner';
 import { CourseCard } from '../components/cards/CourseCard';
+import { BrandSplashScreen } from '../components/splash/BrandSplashScreen';
 
 jest.mock('../context/ThemeContext', () => ({
   useTheme: () => ({
@@ -54,6 +65,18 @@ jest.mock('../context/LearningContext', () => ({
     toggleBookmark: jest.fn(),
     getCourseProgressPercentage: () => 0,
   }),
+}));
+
+jest.mock('react-native-safe-area-context', () => ({
+  useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
+}));
+
+jest.mock('expo-status-bar', () => ({
+  StatusBar: () => null,
+}));
+
+jest.mock('../components/modals/DeveloperOptionsModal', () => ({
+  DeveloperOptionsModal: () => null,
 }));
 
 function mockJson(data: any, status = 200) {
@@ -491,5 +514,181 @@ describe('Companion Plugin Hardening & Issues 7-9 Compliance', () => {
       enrolled: false,
       reason: 'not_enrolled',
     });
+  });
+});
+
+describe('Remote Splash Poster Controller & Next-Launch Cached Rendering', () => {
+  beforeEach(async () => {
+    jest.clearAllMocks();
+    await AsyncStorage.clear();
+    await syncRemoteSplashCampaign(null);
+  });
+
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  it('exposes hardened splash poster admin controls, scheduling, and uninstall cleanup in ts-mobile-bridge.php', () => {
+    const phpPath = path.join(
+      process.cwd(),
+      'backend-plugin',
+      'ts-mobile-bridge',
+      'ts-mobile-bridge.php'
+    );
+    const php = fs.readFileSync(phpPath, 'utf8');
+
+    expect(php).toContain("'splash_campaign' => [");
+    expect(php).toContain('wp_enqueue_media');
+    expect(php).toContain("submitted_tab === 'splash'");
+    expect(php).toContain('tsmb_reset_splash');
+    expect(php).toContain('sanitize_hex_color');
+    expect(php).toContain("set_url_scheme($cleaned, 'https')");
+    expect(php).toContain('tsmb_splash_version');
+
+    const uninstallIdx = php.indexOf('public static function uninstall()');
+    expect(uninstallIdx).toBeGreaterThan(-1);
+    const uninstallBody = php.slice(uninstallIdx, uninstallIdx + 2500);
+    expect(uninstallBody).toContain('tsmb_splash_active');
+    expect(uninstallBody).toContain('tsmb_splash_image_url');
+    expect(uninstallBody).toContain('tsmb_splash_bg_color');
+    expect(uninstallBody).toContain('tsmb_splash_version');
+  });
+
+  it('enforces schedule windows, HTTPS URLs, prefetch success, and version deduplication', async () => {
+    const nowMs = 1_760_000_000_000;
+    const nowSec = Math.floor(nowMs / 1000);
+    const remoteUrl = 'https://thrivingskill.com/wp-content/uploads/2026/ramadan-splash.jpg';
+
+    expect(
+      isSplashCampaignActive({ active: true, image_url: 'http://untrusted.example/img.jpg' }, nowMs)
+    ).toBe(false);
+    expect(
+      isSplashCampaignActive(
+        { active: true, image_url: remoteUrl, start_timestamp: nowSec + 120 },
+        nowMs
+      )
+    ).toBe(false);
+    expect(
+      isSplashCampaignActive(
+        { active: true, image_url: remoteUrl, end_timestamp: nowSec - 1 },
+        nowMs
+      )
+    ).toBe(false);
+
+    const prefetchSpy = jest.spyOn(Image, 'prefetch').mockResolvedValueOnce(false);
+    const failed = await syncRemoteSplashCampaign(
+      {
+        active: true,
+        version: 'v1',
+        image_url: remoteUrl,
+        background_color: '#102F53',
+      },
+      nowMs
+    );
+    expect(failed).toBeNull();
+    expect(getCachedSplashSync(nowMs)).toBeNull();
+
+    prefetchSpy.mockResolvedValueOnce(true);
+    const synced = await syncRemoteSplashCampaign(
+      {
+        active: true,
+        version: 'v1',
+        image_url: remoteUrl,
+        background_color: '#102f53',
+        cta_text: 'Claim Offer',
+        cta_text_bn: 'অফার দেখুন',
+        start_timestamp: nowSec - 60,
+        end_timestamp: nowSec + 3600,
+      },
+      nowMs
+    );
+    expect(synced).toMatchObject({
+      version: 'v1',
+      imageUrl: remoteUrl,
+      backgroundColor: '#102F53',
+      ctaText: 'Claim Offer',
+      ctaTextBn: 'অফার দেখুন',
+      prefetched: true,
+    });
+    expect(prefetchSpy).toHaveBeenCalledTimes(2);
+    expect(getCachedSplashSync(nowMs)?.version).toBe('v1');
+
+    // Syncing again with the same version + URL should not re-prefetch the image.
+    await syncRemoteSplashCampaign(
+      {
+        active: true,
+        version: 'v1',
+        image_url: remoteUrl,
+        background_color: '#102f53',
+        cta_text: 'Updated CTA',
+        start_timestamp: nowSec - 60,
+        end_timestamp: nowSec + 3600,
+      },
+      nowMs
+    );
+    expect(prefetchSpy).toHaveBeenCalledTimes(2);
+    expect(getCachedSplashSync(nowMs)?.ctaText).toBe('Updated CTA');
+
+    // Simulate fresh cold start via hydrateSplashCache()
+    const hydrated = await hydrateSplashCache(nowMs);
+    expect(hydrated?.imageUrl).toBe(remoteUrl);
+    expect(await hydrateSplashCache((nowSec + 4000) * 1000)).toBeNull();
+
+    // Disabling remote campaign removes stored override cleanly
+    await syncRemoteSplashCampaign({ active: false }, nowMs);
+    expect(await AsyncStorage.getItem(SPLASH_CACHE_STORAGE_KEY)).toBeNull();
+    expect(getCachedSplashSync(nowMs)).toBeNull();
+  });
+
+  it('renders cached remote poster on next cold launch and falls back to bundled poster on error', async () => {
+    const emptyTree = await render(<BrandSplashScreen />);
+    const defaultPoster = emptyTree.getByTestId('brand-splash-poster');
+    const defaultFrame = emptyTree.getByTestId('brand-splash-frame');
+
+    expect(defaultPoster.props.source).not.toEqual(
+      expect.objectContaining({ uri: expect.any(String) })
+    );
+    expect(defaultFrame.props.style).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ backgroundColor: DEFAULT_SPLASH_BG_COLOR }),
+      ])
+    );
+    expect(emptyTree.getByText('Get Started')).toBeTruthy();
+    await emptyTree.unmount();
+
+    const posterUrl = 'https://thrivingskill.com/wp-content/uploads/2026/summit-splash.jpg';
+    jest.spyOn(Image, 'prefetch').mockResolvedValueOnce(true);
+    await syncRemoteSplashCampaign({
+      active: true,
+      version: 'summit-2026',
+      image_url: posterUrl,
+      background_color: '#162538',
+      cta_text: 'Explore Summit',
+    });
+
+    const cachedTree = await render(<BrandSplashScreen />);
+    await waitFor(() => {
+      const remotePoster = cachedTree.getByTestId('brand-splash-poster');
+      expect(remotePoster.props.source).toEqual(expect.objectContaining({ uri: posterUrl }));
+    });
+    expect(cachedTree.getByTestId('brand-splash-frame').props.style).toEqual(
+      expect.arrayContaining([expect.objectContaining({ backgroundColor: '#162538' })])
+    );
+    expect(cachedTree.getByText('Explore Summit')).toBeTruthy();
+
+    // Runtime image failure seamlessly reverts to the bundled poster, brand backdrop & default CTA
+    await fireEvent(cachedTree.getByTestId('brand-splash-poster'), 'error');
+    await waitFor(() => {
+      expect(cachedTree.getByTestId('brand-splash-poster').props.source).not.toEqual(
+        expect.objectContaining({ uri: posterUrl })
+      );
+    });
+    expect(cachedTree.getByTestId('brand-splash-frame').props.style).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ backgroundColor: DEFAULT_SPLASH_BG_COLOR }),
+      ])
+    );
+    expect(cachedTree.getByText('Get Started')).toBeTruthy();
+    await cachedTree.unmount();
   });
 });

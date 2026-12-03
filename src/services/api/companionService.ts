@@ -3,6 +3,7 @@ import { Endpoints } from './endpoints';
 import { CacheManager } from '../cache/cacheManager';
 import { Env } from '../../config/env';
 import { isTrustedCheckoutOrigin } from '../checkout/checkoutHelpers';
+import { SplashCampaignConfig, syncRemoteSplashCampaign } from '../splash/splashCacheService';
 import { Certificate, Review, UserProgress } from '../../types';
 
 export interface HeroSlide {
@@ -50,6 +51,7 @@ export interface AppRemoteConfig {
   };
   hero_slides?: HeroSlide[];
   flash_sale?: FlashSaleCampaign;
+  splash_campaign?: SplashCampaignConfig;
   trending_keywords?: string[];
   support?: LearnerSupportHotline;
   server_time?: string;
@@ -199,7 +201,10 @@ export class CompanionService {
   static async fetchAppConfig(forceRefresh: boolean = false): Promise<AppRemoteConfig | null> {
     if (!forceRefresh) {
       const cached = await CacheManager.get<AppRemoteConfig>(CONFIG_CACHE_KEY);
-      if (cached) return cached;
+      if (cached) {
+        syncRemoteSplashCampaign(cached.splash_campaign).catch(() => {});
+        return cached;
+      }
     }
 
     try {
@@ -209,6 +214,7 @@ export class CompanionService {
 
       if (config && config.status === 'success') {
         await CacheManager.set(CONFIG_CACHE_KEY, config, CONFIG_CACHE_TTL);
+        syncRemoteSplashCampaign(config.splash_campaign).catch(() => {});
         return config;
       }
       return null;

@@ -1,5 +1,14 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { View, Text, StyleSheet, Animated, Easing, TouchableOpacity } from 'react-native';
+import {
+  View,
+  Text,
+  StyleSheet,
+  Animated,
+  Easing,
+  TouchableOpacity,
+  Platform,
+  ImageSourcePropType,
+} from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -7,6 +16,13 @@ import { useLanguage } from '../../context/LanguageContext';
 import { APP_VERSION } from '../../config/appVersion';
 import { triggerHaptic } from '../../utils/haptics';
 import { DeveloperOptionsModal } from '../modals/DeveloperOptionsModal';
+import {
+  CachedSplashCampaign,
+  DEFAULT_SPLASH_BG_COLOR,
+  getCachedSplashSync,
+  hydrateSplashCache,
+  subscribeSplashCache,
+} from '../../services/splash/splashCacheService';
 
 export interface BrandSplashScreenProps {
   onGetStarted?: () => void;
@@ -39,6 +55,52 @@ export const BrandSplashScreen: React.FC<BrandSplashScreenProps> = ({
   const bottomDockAnim = useRef(new Animated.Value(0)).current;
 
   const [devModalVisible, setDevModalVisible] = useState(false);
+  const [cachedSplash, setCachedSplash] = useState<CachedSplashCampaign | null>(() =>
+    getCachedSplashSync()
+  );
+  const [imageLoadFailed, setImageLoadFailed] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    hydrateSplashCache()
+      .then((cached) => {
+        if (active && cached) {
+          setImageLoadFailed(false);
+          setCachedSplash(cached);
+        }
+      })
+      .catch(() => {});
+    const unsubscribe = subscribeSplashCache((next) => {
+      if (!active) return;
+      setImageLoadFailed(false);
+      setCachedSplash(next);
+    });
+    return () => {
+      active = false;
+      unsubscribe();
+    };
+  }, []);
+
+  const useRemotePoster = Boolean(cachedSplash && cachedSplash.prefetched && !imageLoadFailed);
+  const activeBgColor =
+    useRemotePoster && cachedSplash?.backgroundColor
+      ? cachedSplash.backgroundColor
+      : DEFAULT_SPLASH_BG_COLOR;
+  const posterSource: ImageSourcePropType =
+    useRemotePoster && cachedSplash
+      ? Platform.OS === 'web'
+        ? { uri: cachedSplash.imageUrl }
+        : { uri: cachedSplash.imageUrl, cache: 'force-cache' }
+      : SPLASH_POSTER_IMAGE;
+
+  const primaryCtaLabel =
+    isBangla && cachedSplash?.ctaTextBn && useRemotePoster
+      ? cachedSplash.ctaTextBn
+      : !isBangla && cachedSplash?.ctaText && useRemotePoster
+        ? cachedSplash.ctaText
+        : isBangla
+          ? 'এখনই শুরু করুন'
+          : 'Get Started';
 
   useEffect(() => {
     // Choreographed Entrance Animation
@@ -115,6 +177,7 @@ export const BrandSplashScreen: React.FC<BrandSplashScreenProps> = ({
       style={[
         styles.outerContainer,
         {
+          backgroundColor: activeBgColor,
           opacity: exitFadeAnim,
           transform: [{ scale: exitScaleAnim }],
         },
@@ -123,11 +186,20 @@ export const BrandSplashScreen: React.FC<BrandSplashScreenProps> = ({
       <StatusBar style="light" />
 
       {/* Main Responsive Mobile Frame */}
-      <View style={styles.mobileFrame}>
+      <View
+        testID="brand-splash-frame"
+        style={[styles.mobileFrame, { backgroundColor: activeBgColor }]}
+      >
         {/* Poster Image Container - Padded below system status bar / notch so brand logo is 100% visible */}
         <View style={[styles.imageContainer, { paddingTop: insets.top }]}>
           <Animated.Image
-            source={SPLASH_POSTER_IMAGE}
+            testID="brand-splash-poster"
+            source={posterSource}
+            onError={() => {
+              if (useRemotePoster) {
+                setImageLoadFailed(true);
+              }
+            }}
             style={[
               styles.posterImage,
               {
@@ -175,11 +247,9 @@ export const BrandSplashScreen: React.FC<BrandSplashScreenProps> = ({
               style={[styles.primaryCtaBtn, { backgroundColor: '#E34234' }]}
               activeOpacity={0.88}
               accessibilityRole="button"
-              accessibilityLabel={isBangla ? 'এখনই শুরু করুন' : 'Get Started'}
+              accessibilityLabel={primaryCtaLabel}
             >
-              <Text style={[styles.primaryCtaText, { color: '#FFFFFF' }]}>
-                {isBangla ? 'এখনই শুরু করুন' : 'Get Started'}
-              </Text>
+              <Text style={[styles.primaryCtaText, { color: '#FFFFFF' }]}>{primaryCtaLabel}</Text>
               <Ionicons name="arrow-forward" size={18} color="#FFFFFF" style={{ marginLeft: 8 }} />
             </TouchableOpacity>
 

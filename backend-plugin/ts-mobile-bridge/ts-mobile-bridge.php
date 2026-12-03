@@ -195,6 +195,14 @@ class TSMB_Lifecycle
             'tsmb_flash_code',
             'tsmb_flash_discount',
             'tsmb_flash_end',
+            'tsmb_splash_active',
+            'tsmb_splash_image_url',
+            'tsmb_splash_bg_color',
+            'tsmb_splash_cta_text',
+            'tsmb_splash_cta_text_bn',
+            'tsmb_splash_start',
+            'tsmb_splash_end',
+            'tsmb_splash_version',
             'tsmb_trending_keywords',
             'tsmb_support_whatsapp',
             'tsmb_support_email',
@@ -1178,6 +1186,48 @@ class TSMB_Rest_API
 
         $flash_active = ($flash_enabled && $end_timestamp !== null && $end_timestamp > $now_ts);
 
+        // Remote Splash Poster Campaign: default OFF, scheduled in WP timezone, HTTPS image required.
+        $splash_enabled  = (bool) get_option('tsmb_splash_active', false);
+        $splash_img_raw  = trim((string) get_option('tsmb_splash_image_url', ''));
+        $splash_img_url  = '';
+        if ($splash_img_raw !== '') {
+            $cleaned_splash = esc_url_raw($splash_img_raw, ['https', 'http']);
+            if (is_string($cleaned_splash) && preg_match('#^https?://#i', $cleaned_splash)) {
+                $splash_img_url = set_url_scheme($cleaned_splash, 'https');
+            }
+        }
+        $splash_bg_color = sanitize_hex_color((string) get_option('tsmb_splash_bg_color', '#012B55')) ?: '#012B55';
+        $splash_cta_en   = trim((string) get_option('tsmb_splash_cta_text', ''));
+        $splash_cta_bn   = trim((string) get_option('tsmb_splash_cta_text_bn', ''));
+        $splash_ver      = trim((string) get_option('tsmb_splash_version', ''));
+        $splash_start_raw = trim((string) get_option('tsmb_splash_start', ''));
+        $splash_end_raw   = trim((string) get_option('tsmb_splash_end', ''));
+
+        $splash_start_ts = null;
+        if ($splash_start_raw !== '') {
+            $s_dt = date_create_immutable($splash_start_raw, $wp_tz);
+            if ($s_dt !== false) {
+                $splash_start_ts = $s_dt->getTimestamp();
+            }
+        }
+
+        $splash_end_ts = null;
+        if ($splash_end_raw !== '') {
+            $e_dt = date_create_immutable($splash_end_raw, $wp_tz);
+            if ($e_dt !== false) {
+                $splash_end_ts = $e_dt->getTimestamp();
+            }
+        }
+
+        $splash_in_window = true;
+        if ($splash_start_ts !== null && $now_ts < $splash_start_ts) {
+            $splash_in_window = false;
+        }
+        if ($splash_end_ts !== null && $now_ts >= $splash_end_ts) {
+            $splash_in_window = false;
+        }
+        $splash_effective_active = ($splash_enabled && $splash_img_url !== '' && $splash_in_window);
+
         // Trending search keywords (empty array when unconfigured)
         $trending_raw = (string) get_option('tsmb_trending_keywords', '');
         $trending_keywords = array_values(array_filter(array_map('trim', explode(',', $trending_raw))));
@@ -1213,6 +1263,18 @@ class TSMB_Rest_API
                 'discount_percent' => $flash_active ? $flash_discount : 0,
                 'end_time'         => $flash_end_iso,
                 'end_timestamp'    => $end_timestamp,
+            ],
+            'splash_campaign' => [
+                'active'           => $splash_effective_active,
+                'version'          => $splash_effective_active
+                    ? ($splash_ver !== '' ? $splash_ver : substr(hash('sha256', $splash_img_url), 0, 12))
+                    : null,
+                'image_url'        => $splash_effective_active ? $splash_img_url : null,
+                'background_color' => $splash_bg_color,
+                'cta_text'         => $splash_effective_active && $splash_cta_en !== '' ? $splash_cta_en : null,
+                'cta_text_bn'      => $splash_effective_active && $splash_cta_bn !== '' ? $splash_cta_bn : null,
+                'start_timestamp'  => $splash_start_ts,
+                'end_timestamp'    => $splash_end_ts,
             ],
             'trending_keywords' => $trending_keywords,
             'support'           => [
@@ -4177,6 +4239,18 @@ class TSMB_Admin
     {
         add_action('admin_menu', [__CLASS__, 'add_menu']);
         add_action('admin_init', [__CLASS__, 'handle_actions']);
+        add_action('admin_enqueue_scripts', [__CLASS__, 'enqueue_admin_assets']);
+    }
+
+    public static function enqueue_admin_assets(string $hook_suffix): void
+    {
+        if ($hook_suffix !== 'toplevel_page_thriving-skills-app') {
+            return;
+        }
+        $active_tab = isset($_GET['tab']) ? sanitize_key(wp_unslash($_GET['tab'])) : '';
+        if ($active_tab === 'splash' && function_exists('wp_enqueue_media')) {
+            wp_enqueue_media();
+        }
     }
 
     public static function add_menu(): void
@@ -4226,6 +4300,23 @@ class TSMB_Admin
             } else {
                 add_settings_error('tsmb_notices', 'push_err', 'Notice: ' . esc_html((string) ($res['error'] ?? '')), 'warning');
             }
+            return;
+        }
+
+        if (isset($_POST['tsmb_reset_splash'])) {
+            check_admin_referer('tsmb_save_settings_nonce');
+            if (!current_user_can('manage_options')) {
+                return;
+            }
+            update_option('tsmb_splash_active', 0);
+            update_option('tsmb_splash_image_url', '');
+            update_option('tsmb_splash_bg_color', '#012B55');
+            update_option('tsmb_splash_cta_text', '');
+            update_option('tsmb_splash_cta_text_bn', '');
+            update_option('tsmb_splash_start', '');
+            update_option('tsmb_splash_end', '');
+            update_option('tsmb_splash_version', substr(hash('sha256', 'reset_' . microtime(true)), 0, 12));
+            add_settings_error('tsmb_notices', 'splash_reset', 'Splash poster reset to bundled app default.', 'updated');
             return;
         }
 
@@ -4297,6 +4388,103 @@ class TSMB_Admin
                 update_option('tsmb_support_whatsapp', sanitize_text_field(wp_unslash($_POST['support_whatsapp'] ?? '')));
                 update_option('tsmb_support_email', sanitize_email(wp_unslash($_POST['support_email'] ?? '')));
                 update_option('tsmb_support_helpline', sanitize_text_field(wp_unslash($_POST['support_helpline'] ?? '')));
+            } elseif ($submitted_tab === 'splash') {
+                $splash_active  = isset($_POST['splash_active']) ? 1 : 0;
+                $splash_img_raw = trim(sanitize_text_field(wp_unslash($_POST['splash_image_url'] ?? '')));
+                $splash_img_url = '';
+
+                if ($splash_img_raw !== '') {
+                    $cleaned = esc_url_raw($splash_img_raw, ['https', 'http']);
+                    if (is_string($cleaned) && preg_match('#^https?://#i', $cleaned)) {
+                        $splash_img_url = set_url_scheme($cleaned, 'https');
+                    } else {
+                        $splash_active = 0;
+                        add_settings_error(
+                            'tsmb_notices',
+                            'splash_invalid_url',
+                            'Splash poster URL must be a valid HTTP/HTTPS image URL.',
+                            'error'
+                        );
+                    }
+                }
+
+                $splash_bg_raw = trim(sanitize_text_field(wp_unslash($_POST['splash_bg_color'] ?? '#012B55')));
+                $splash_bg     = sanitize_hex_color($splash_bg_raw) ?: '#012B55';
+                if ($splash_bg_raw !== '' && sanitize_hex_color($splash_bg_raw) === null) {
+                    add_settings_error(
+                        'tsmb_notices',
+                        'splash_invalid_color',
+                        'Invalid hex background color supplied; reverted to #012B55.',
+                        'warning'
+                    );
+                }
+
+                $raw_cta_en    = trim(sanitize_text_field(wp_unslash($_POST['splash_cta_text'] ?? '')));
+                $raw_cta_bn    = trim(sanitize_text_field(wp_unslash($_POST['splash_cta_text_bn'] ?? '')));
+                $splash_cta_en = function_exists('mb_substr') ? mb_substr($raw_cta_en, 0, 40) : substr($raw_cta_en, 0, 40);
+                $splash_cta_bn = function_exists('mb_substr') ? mb_substr($raw_cta_bn, 0, 60) : substr($raw_cta_bn, 0, 60);
+
+                $wp_tz           = wp_timezone();
+                $splash_start    = trim(sanitize_text_field(wp_unslash($_POST['splash_start'] ?? '')));
+                $splash_end      = trim(sanitize_text_field(wp_unslash($_POST['splash_end'] ?? '')));
+                $splash_start_dt = $splash_start !== '' ? date_create_immutable($splash_start, $wp_tz) : false;
+                $splash_end_dt   = $splash_end !== '' ? date_create_immutable($splash_end, $wp_tz) : false;
+
+                if ($splash_start !== '' && $splash_start_dt === false) {
+                    $splash_start = '';
+                    add_settings_error(
+                        'tsmb_notices',
+                        'splash_invalid_start',
+                        'Splash campaign start time must use YYYY-MM-DD HH:MM:SS format in the WordPress timezone.',
+                        'warning'
+                    );
+                }
+                if ($splash_end !== '' && $splash_end_dt === false) {
+                    $splash_end = '';
+                    add_settings_error(
+                        'tsmb_notices',
+                        'splash_invalid_end',
+                        'Splash campaign end time must use YYYY-MM-DD HH:MM:SS format in the WordPress timezone.',
+                        'warning'
+                    );
+                }
+                if ($splash_start_dt !== false && $splash_end_dt !== false && $splash_end_dt->getTimestamp() <= $splash_start_dt->getTimestamp()) {
+                    $splash_active = 0;
+                    add_settings_error(
+                        'tsmb_notices',
+                        'splash_invalid_window',
+                        'Splash end time must be later than start time. Remote splash override disabled.',
+                        'warning'
+                    );
+                }
+                if ($splash_active && $splash_img_url === '') {
+                    $splash_active = 0;
+                    add_settings_error(
+                        'tsmb_notices',
+                        'splash_missing_image',
+                        'Enable Remote Splash requires selecting or entering a valid poster image URL.',
+                        'warning'
+                    );
+                }
+
+                $splash_version = substr(hash('sha256', (string) wp_json_encode([
+                    'active' => $splash_active,
+                    'image'  => $splash_img_url,
+                    'bg'     => $splash_bg,
+                    'cta'    => $splash_cta_en,
+                    'cta_bn' => $splash_cta_bn,
+                    'start'  => $splash_start,
+                    'end'    => $splash_end,
+                ])), 0, 12);
+
+                update_option('tsmb_splash_active', $splash_active);
+                update_option('tsmb_splash_image_url', $splash_img_url);
+                update_option('tsmb_splash_bg_color', $splash_bg);
+                update_option('tsmb_splash_cta_text', $splash_cta_en);
+                update_option('tsmb_splash_cta_text_bn', $splash_cta_bn);
+                update_option('tsmb_splash_start', $splash_start);
+                update_option('tsmb_splash_end', $splash_end);
+                update_option('tsmb_splash_version', $splash_version);
             }
 
             if (isset($_POST['purge_cache'])) {
@@ -4383,6 +4571,15 @@ class TSMB_Admin
         $flash_discount = max(0, min(100, intval(get_option('tsmb_flash_discount', 0))));
         $flash_end      = (string) get_option('tsmb_flash_end', '');
 
+        $splash_active    = (bool) get_option('tsmb_splash_active', false);
+        $splash_image_url = (string) get_option('tsmb_splash_image_url', '');
+        $splash_bg_color  = sanitize_hex_color((string) get_option('tsmb_splash_bg_color', '#012B55')) ?: '#012B55';
+        $splash_cta_en    = (string) get_option('tsmb_splash_cta_text', '');
+        $splash_cta_bn    = (string) get_option('tsmb_splash_cta_text_bn', '');
+        $splash_start     = (string) get_option('tsmb_splash_start', '');
+        $splash_end       = (string) get_option('tsmb_splash_end', '');
+        $splash_version   = (string) get_option('tsmb_splash_version', '');
+
         $trending_raw   = (string) get_option('tsmb_trending_keywords', '');
         $support_wa     = (string) get_option('tsmb_support_whatsapp', '');
         $support_mail   = (string) get_option('tsmb_support_email', '');
@@ -4400,6 +4597,7 @@ class TSMB_Admin
             <h2 class="nav-tab-wrapper" style="margin-bottom:20px;">
                 <a href="?page=thriving-skills-app&tab=broadcast" class="nav-tab <?php echo $active_tab === 'broadcast' ? 'nav-tab-active' : ''; ?>">1-Click Push Broadcast</a>
                 <a href="?page=thriving-skills-app&tab=banners" class="nav-tab <?php echo $active_tab === 'banners' ? 'nav-tab-active' : ''; ?>">Hero Slides &amp; Banners</a>
+                <a href="?page=thriving-skills-app&tab=splash" class="nav-tab <?php echo $active_tab === 'splash' ? 'nav-tab-active' : ''; ?>">Splash Poster</a>
                 <a href="?page=thriving-skills-app&tab=flash" class="nav-tab <?php echo $active_tab === 'flash' ? 'nav-tab-active' : ''; ?>">Flash Sale &amp; Countdown</a>
                 <a href="?page=thriving-skills-app&tab=chips" class="nav-tab <?php echo $active_tab === 'chips' ? 'nav-tab-active' : ''; ?>">Trending Search &amp; Support</a>
                 <a href="?page=thriving-skills-app&tab=version" class="nav-tab <?php echo $active_tab === 'version' ? 'nav-tab-active' : ''; ?>">App Version &amp; Security</a>
@@ -4483,6 +4681,200 @@ class TSMB_Admin
                                 <input type="submit" name="tsmb_save_settings" class="button button-primary" value="Save Banner Settings" />
                             </p>
                         </form>
+
+                    <?php elseif ($active_tab === 'splash') : ?>
+                        <h2 style="margin-top:0;">Mobile Launch Splash Poster (Next-Launch Cached)</h2>
+                        <p style="color:#64748b;margin-top:4px;">
+                            Industry-standard OTA splash pattern: the app prefetches this image in the background and switches on the user&rsquo;s <strong>next cold launch</strong> with zero startup network wait. If uncached, offline, expired, or reset, the app safely renders its bundled splash poster.
+                        </p>
+
+                        <form method="post" action="?page=thriving-skills-app&tab=splash">
+                            <?php wp_nonce_field('tsmb_save_settings_nonce'); ?>
+
+                            <div style="display:flex;gap:28px;flex-wrap:wrap;align-items:flex-start;">
+                                <div style="flex:1.7;min-width:300px;">
+                                    <table class="form-table">
+                                        <tr>
+                                            <th scope="row">Enable Remote Splash</th>
+                                            <td>
+                                                <label>
+                                                    <input name="splash_active" type="checkbox" value="1" <?php checked($splash_active, true); ?> />
+                                                    Activate dynamic remote splash poster override
+                                                </label>
+                                            </td>
+                                        </tr>
+                                        <tr>
+                                            <th scope="row"><label for="tsmb_splash_image_url">Poster Image URL</label></th>
+                                            <td>
+                                                <input name="splash_image_url" id="tsmb_splash_image_url" type="url" value="<?php echo esc_attr($splash_image_url); ?>" class="large-text" placeholder="https://thrivingskill.com/wp-content/uploads/..." />
+                                                <p style="margin-top:8px;">
+                                                    <button type="button" class="button button-secondary" id="tsmb_pick_splash_media">Select from Media Library</button>
+                                                    <button type="button" class="button button-link-delete" id="tsmb_clear_splash_media" style="margin-left:10px;">Clear URL</button>
+                                                </p>
+                                                <p class="description">Recommended: 9:16 portrait JPEG or WebP (1080&times;1920 px, &lt; 400 KB). Automatically upgraded to HTTPS.</p>
+                                            </td>
+                                        </tr>
+                                        <tr>
+                                            <th scope="row"><label for="tsmb_splash_bg_color">Backdrop Color</label></th>
+                                            <td>
+                                                <div style="display:flex;align-items:center;gap:10px;">
+                                                    <input type="color" id="tsmb_splash_bg_picker" value="<?php echo esc_attr($splash_bg_color); ?>" style="width:44px;height:34px;padding:2px;cursor:pointer;" />
+                                                    <input name="splash_bg_color" id="tsmb_splash_bg_color" type="text" value="<?php echo esc_attr($splash_bg_color); ?>" class="regular-text" style="width:120px;font-family:monospace;" placeholder="#012B55" />
+                                                </div>
+                                                <p class="description">Fill behind safe-area letterbox edges while rendering portrait poster. Brand default: <code>#012B55</code>.</p>
+                                            </td>
+                                        </tr>
+                                        <tr>
+                                            <th scope="row"><label for="tsmb_splash_cta_text">Primary Button Label (EN)</label></th>
+                                            <td>
+                                                <input name="splash_cta_text" id="tsmb_splash_cta_text" type="text" maxlength="40" value="<?php echo esc_attr($splash_cta_en); ?>" class="regular-text" placeholder="Get Started" />
+                                                <p class="description">Optional override (max 40 chars). Leave blank for default &ldquo;Get Started&rdquo;.</p>
+                                            </td>
+                                        </tr>
+                                        <tr>
+                                            <th scope="row"><label for="tsmb_splash_cta_text_bn">Primary Button Label (BN)</label></th>
+                                            <td>
+                                                <input name="splash_cta_text_bn" id="tsmb_splash_cta_text_bn" type="text" maxlength="60" value="<?php echo esc_attr($splash_cta_bn); ?>" class="regular-text" placeholder="এখনই শুরু করুন" />
+                                                <p class="description">Optional Bangla label (max 60 chars). Leave blank for default.</p>
+                                            </td>
+                                        </tr>
+                                        <tr>
+                                            <th scope="row"><label for="splash_start">Schedule Start (Site TZ: <?php echo esc_html(wp_timezone_string()); ?>)</label></th>
+                                            <td>
+                                                <input name="splash_start" id="splash_start" type="text" value="<?php echo esc_attr($splash_start); ?>" class="regular-text" placeholder="YYYY-MM-DD HH:MM:SS (optional)" />
+                                            </td>
+                                        </tr>
+                                        <tr>
+                                            <th scope="row"><label for="splash_end">Schedule End (Site TZ: <?php echo esc_html(wp_timezone_string()); ?>)</label></th>
+                                            <td>
+                                                <input name="splash_end" id="splash_end" type="text" value="<?php echo esc_attr($splash_end); ?>" class="regular-text" placeholder="YYYY-MM-DD HH:MM:SS (optional)" />
+                                                <p class="description">Automatically reverts devices to the bundled default splash after this timestamp.</p>
+                                            </td>
+                                        </tr>
+                                        <tr>
+                                            <th scope="row">Cache Version Hash</th>
+                                            <td>
+                                                <code><?php echo esc_html($splash_version !== '' ? $splash_version : 'Default (unset)'); ?></code>
+                                            </td>
+                                        </tr>
+                                    </table>
+
+                                    <p class="submit">
+                                        <input type="submit" name="tsmb_save_settings" class="button button-primary" value="Save Splash Poster Settings" />
+                                        <button type="submit" name="tsmb_reset_splash" class="button button-secondary" onclick="return confirm('Reset remote splash override back to the bundled app default?');" style="margin-left:8px;">
+                                            Reset to Bundled Default
+                                        </button>
+                                    </p>
+                                </div>
+
+                                <div style="flex:0 0 230px;max-width:230px;">
+                                    <div style="font-weight:600;color:#102F53;margin-bottom:8px;">Mobile Frame Preview (9:16)</div>
+                                    <div id="tsmb_splash_preview_box" style="position:relative;width:220px;aspect-ratio:9/16;border-radius:20px;overflow:hidden;border:4px solid #1e293b;box-shadow:0 8px 24px rgba(16,47,83,0.18);background-color:<?php echo esc_attr($splash_bg_color); ?>;display:flex;align-items:center;justify-content:center;">
+                                        <img id="tsmb_splash_preview_img" src="<?php echo esc_url($splash_image_url); ?>" alt="Splash Preview" style="width:100%;height:100%;object-fit:contain;<?php echo $splash_image_url !== '' ? '' : 'display:none;'; ?>" />
+                                        <div id="tsmb_splash_preview_empty" style="padding:16px;text-align:center;color:rgba(255,255,255,0.78);font-size:12px;line-height:1.5;<?php echo $splash_image_url !== '' ? 'display:none;' : ''; ?>">
+                                            No remote poster selected.<br />App will render bundled default poster.
+                                        </div>
+                                        <div style="position:absolute;left:12px;right:12px;bottom:14px;display:flex;flex-direction:column;gap:6px;pointer-events:none;">
+                                            <div id="tsmb_splash_preview_cta" style="background:#E34234;color:#FFFFFF;text-align:center;padding:8px 10px;border-radius:10px;font-weight:700;font-size:11px;letter-spacing:0.2px;box-shadow:0 4px 10px rgba(227,66,52,0.35);">
+                                                <?php echo esc_html($splash_cta_en !== '' ? $splash_cta_en : 'Get Started'); ?>
+                                            </div>
+                                            <div style="background:rgba(255,255,255,0.12);border:1px solid rgba(255,255,255,0.35);color:#FFFFFF;text-align:center;padding:6px 10px;border-radius:10px;font-weight:600;font-size:10px;">
+                                                Sign In
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </form>
+
+                        <script>
+                        document.addEventListener('DOMContentLoaded', function() {
+                            var urlInput = document.getElementById('tsmb_splash_image_url');
+                            var bgPicker = document.getElementById('tsmb_splash_bg_picker');
+                            var bgInput = document.getElementById('tsmb_splash_bg_color');
+                            var ctaInput = document.getElementById('tsmb_splash_cta_text');
+                            var previewBox = document.getElementById('tsmb_splash_preview_box');
+                            var previewImg = document.getElementById('tsmb_splash_preview_img');
+                            var previewEmpty = document.getElementById('tsmb_splash_preview_empty');
+                            var previewCta = document.getElementById('tsmb_splash_preview_cta');
+                            var pickBtn = document.getElementById('tsmb_pick_splash_media');
+                            var clearBtn = document.getElementById('tsmb_clear_splash_media');
+
+                            function updatePreviewImage(rawUrl) {
+                                var trimmed = (rawUrl || '').trim();
+                                if (trimmed && /^https?:\/\//i.test(trimmed)) {
+                                    previewImg.src = trimmed;
+                                    previewImg.style.display = 'block';
+                                    previewEmpty.style.display = 'none';
+                                } else {
+                                    previewImg.removeAttribute('src');
+                                    previewImg.style.display = 'none';
+                                    previewEmpty.style.display = 'block';
+                                }
+                            }
+
+                            if (urlInput) {
+                                urlInput.addEventListener('input', function() {
+                                    updatePreviewImage(urlInput.value);
+                                });
+                            }
+
+                            if (bgPicker && bgInput && previewBox) {
+                                bgPicker.addEventListener('input', function() {
+                                    bgInput.value = bgPicker.value.toUpperCase();
+                                    previewBox.style.backgroundColor = bgPicker.value;
+                                });
+                                bgInput.addEventListener('input', function() {
+                                    var val = bgInput.value.trim();
+                                    if (/^#[0-9A-Fa-f]{6}$/.test(val)) {
+                                        bgPicker.value = val;
+                                        previewBox.style.backgroundColor = val;
+                                    }
+                                });
+                            }
+
+                            if (ctaInput && previewCta) {
+                                ctaInput.addEventListener('input', function() {
+                                    var txt = ctaInput.value.trim();
+                                    previewCta.textContent = txt || 'Get Started';
+                                });
+                            }
+
+                            if (clearBtn && urlInput) {
+                                clearBtn.addEventListener('click', function() {
+                                    urlInput.value = '';
+                                    updatePreviewImage('');
+                                });
+                            }
+
+                            if (pickBtn) {
+                                var splashFrame = null;
+                                pickBtn.addEventListener('click', function(e) {
+                                    e.preventDefault();
+                                    if (typeof wp === 'undefined' || !wp.media) {
+                                        alert('WordPress Media Library is unavailable on this screen. Paste a valid HTTPS image URL instead.');
+                                        return;
+                                    }
+                                    if (!splashFrame) {
+                                        splashFrame = wp.media({
+                                            title: 'Select Mobile Splash Poster (9:16 Portrait Recommended)',
+                                            button: { text: 'Use This Poster' },
+                                            library: { type: 'image' },
+                                            multiple: false
+                                        });
+                                        splashFrame.on('select', function() {
+                                            var attachment = splashFrame.state().get('selection').first().toJSON();
+                                            if (attachment && attachment.url && urlInput) {
+                                                urlInput.value = attachment.url;
+                                                updatePreviewImage(attachment.url);
+                                            }
+                                        });
+                                    }
+                                    splashFrame.open();
+                                });
+                            }
+                        });
+                        </script>
 
                     <?php elseif ($active_tab === 'flash') : ?>
                         <h2 style="margin-top:0;">Flash Sale &amp; Live Countdown Campaign</h2>

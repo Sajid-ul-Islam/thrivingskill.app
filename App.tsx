@@ -58,6 +58,7 @@ import { PushNotificationService } from './src/services/notifications/pushNotifi
 import { HabitNotificationQueue } from './src/services/notifications/habitNotificationQueue';
 import { StorageSanitizer } from './src/services/storage/storageSanitizer';
 import { Env } from './src/config/env';
+import { hydrateSplashCache } from './src/services/splash/splashCacheService';
 
 TelemetryService.initialize();
 
@@ -445,7 +446,7 @@ function App() {
 
   useEffect(() => {
     let mounted = true;
-    Env.init()
+    Promise.all([Env.init(), hydrateSplashCache().catch(() => null)])
       .then(() => {
         if (mounted) setEnvReady(true);
       })
