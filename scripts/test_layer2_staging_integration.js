@@ -130,11 +130,16 @@ async function runRouteAndHealthChecks() {
   } else {
     const indexRes = await httpJson('/wp-json');
     if (!indexRes.ok || !indexRes.json || !indexRes.json.routes) {
+      const blockingStatus = indexRes.status || tsIndexRes.status || lpIndexRes.status;
+      const wafHint =
+        blockingStatus === 403
+          ? ' (HTTP 403 from edge WAF/firewall — allowlist CI runner IPs or custom bypass rule on Staging)'
+          : '';
       record(
         'Health',
         'WP REST Discovery Index',
         'FAIL',
-        indexRes.error || tsIndexRes.error || lpIndexRes.error || `HTTP ${indexRes.status || tsIndexRes.status || lpIndexRes.status}`
+        `${indexRes.error || tsIndexRes.error || lpIndexRes.error || `HTTP ${blockingStatus}`}${wafHint}`
       );
       return { discoveredRoutes: [], lpCourses: [], feedCourses: [] };
     }

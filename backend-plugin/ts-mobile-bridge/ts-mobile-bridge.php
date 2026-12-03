@@ -1762,6 +1762,30 @@ class TSMB_Rest_API
         return !empty(self::get_course_ids_for_lesson($lesson_id));
     }
 
+    private static function get_course_catalog_price(int $course_id): float
+    {
+        if ($course_id <= 0) {
+            return 0.0;
+        }
+
+        $raw_price = get_post_meta($course_id, '_lp_price', true);
+        $price     = floatval($raw_price);
+        if ($price <= 0 && ($raw_price === '' || $raw_price === null)) {
+            $regular_price = floatval(get_post_meta($course_id, '_lp_regular_price', true));
+            if ($regular_price > 0) {
+                $price = $regular_price;
+            }
+        }
+        if ($price <= 0 && function_exists('learn_press_get_course')) {
+            $lp_course = learn_press_get_course($course_id);
+            if ($lp_course && method_exists($lp_course, 'get_price')) {
+                $price = floatval($lp_course->get_price());
+            }
+        }
+
+        return $price;
+    }
+
     private static function get_user_paid_course_ids(int $user_id): array
     {
         if ($user_id <= 0) {
@@ -1773,55 +1797,97 @@ class TSMB_Rest_API
         }
 
         $paid_courses = [];
+        $batch_size   = 100;
+        $max_pages    = 50;
 
-        // Check completed LearnPress orders once per user per request (excluding ৳0 free enrollment orders).
-        $lp_orders = get_posts([
-            'post_type'      => 'lp_order',
-            'post_status'    => 'lp-completed',
-            'posts_per_page' => 50,
-            'fields'         => 'ids',
-            'meta_query'     => [
-                [
-                    'key'     => '_user_id',
-                    'value'   => $user_id,
-                    'compare' => '=',
-                    'type'    => 'NUMERIC',
-                ],
-            ],
-        ]);
-        if (is_array($lp_orders) && function_exists('learn_press_get_order')) {
-            foreach ($lp_orders as $lp_order_id) {
-                $raw_lp_total = get_post_meta($lp_order_id, '_order_total', true);
-                if ($raw_lp_total !== '' && $raw_lp_total !== null && floatval($raw_lp_total) <= 0) {
-                    continue;
+        // Paginate across ALL completed LearnPress orders for this learner (no 50-order cutoff)
+        // and verify paid entitlement at the individual course / order-item level.
+        if (function_exists('learn_press_get_order')) {
+            for ($lp_page = 1; $lp_page <= $max_pages; $lp_page++) {
+                $lp_orders = get_posts([
+                    'post_type'              => 'lp_order',
+                    'post_status'            => 'lp-completed',
+                    'posts_per_page'         => $batch_size,
+                    'paged'                  => $lp_page,
+                    'orderby'                => 'ID',
+                    'order'                  => 'ASC',
+                    'fields'                 => 'ids',
+                    'no_found_rows'          => true,
+                    'update_post_meta_cache' => false,
+                    'update_post_term_cache' => false,
+                    'meta_query'             => [
+                        [
+                            'key'     => '_user_id',
+                            'value'   => $user_id,
+                            'compare' => '=',
+                            'type'    => 'NUMERIC',
+                        ],
+                    ],
+                ]);
+                if (!is_array($lp_orders) || empty($lp_orders)) {
+                    break;
                 }
-                $lp_order = learn_press_get_order($lp_order_id);
-                if (!$lp_order || !method_exists($lp_order, 'get_items')) {
-                    continue;
-                }
-                foreach ((array) $lp_order->get_items() as $item) {
-                    $item_course_id = is_array($item) ? absint($item['course_id'] ?? 0) : 0;
-                    if ($item_course_id > 0) {
-                        $course_price = floatval(get_post_meta($item_course_id, '_lp_price', true));
-                        if ($course_price <= 0 && ($raw_lp_total === '' || $raw_lp_total === null)) {
+
+                foreach ($lp_orders as $lp_order_id) {
+                    $raw_lp_total = get_post_meta($lp_order_id, '_order_total', true);
+                    if ($raw_lp_total !== '' && $raw_lp_total !== null && floatval($raw_lp_total) <= 0) {
+                        continue;
+                    }
+                    $lp_order = learn_press_get_order($lp_order_id);
+                    if (!$lp_order || !method_exists($lp_order, 'get_items')) {
+                        continue;
+                    }
+                    foreach ((array) $lp_order->get_items() as $item) {
+                        $item_course_id = is_array($item) ? absint($item['course_id'] ?? 0) : 0;
+                        if ($item_course_id <= 0) {
                             continue;
                         }
+
+                        // Establish paid status per individual line item rather than inferring from order total.
+                        $item_paid_amount = null;
+                        if (is_array($item)) {
+                            foreach (['total', 'subtotal', 'price'] as $price_key) {
+                                if (isset($item[$price_key]) && is_numeric($item[$price_key])) {
+                                    $item_paid_amount = floatval($item[$price_key]);
+                                    break;
+                                }
+                            }
+                        }
+                        if ($item_paid_amount !== null && $item_paid_amount <= 0) {
+                            continue;
+                        }
+
+                        // Always verify the course itself is not a free course (prevents mixed orders from marking free courses paid).
+                        if (self::get_course_catalog_price($item_course_id) <= 0) {
+                            continue;
+                        }
+
                         $paid_courses[$item_course_id] = true;
                     }
+                }
+
+                if (count($lp_orders) < $batch_size) {
+                    break;
                 }
             }
         }
 
-        // Check paid WooCommerce orders mapped directly to courses or via LearnPress product meta.
+        // Paginate across ALL paid WooCommerce orders for this learner (no 50-order cutoff)
+        // and establish paid entitlement per individual non-refunded, non-free line item.
         if (function_exists('wc_get_orders')) {
-            $wc_orders = wc_get_orders([
-                'customer_id' => $user_id,
-                'status'      => ['completed', 'processing'],
-                'limit'       => 50,
-                'orderby'     => 'date',
-                'order'       => 'DESC',
-            ]);
-            if (is_array($wc_orders)) {
+            for ($wc_page = 1; $wc_page <= $max_pages; $wc_page++) {
+                $wc_orders = wc_get_orders([
+                    'customer_id' => $user_id,
+                    'status'      => ['completed', 'processing'],
+                    'limit'       => $batch_size,
+                    'page'        => $wc_page,
+                    'orderby'     => 'ID',
+                    'order'       => 'ASC',
+                ]);
+                if (!is_array($wc_orders) || empty($wc_orders)) {
+                    break;
+                }
+
                 foreach ($wc_orders as $wc_order) {
                     if (!$wc_order || !method_exists($wc_order, 'get_items')) {
                         continue;
@@ -1860,24 +1926,51 @@ class TSMB_Rest_API
                             }
                         }
 
+                        $has_item_total = method_exists($wc_item, 'get_total');
+                        if ($has_item_total) {
+                            $item_total = floatval($wc_item->get_total());
+                            if ($item_total <= 0) {
+                                continue;
+                            }
+                            if (
+                                method_exists($wc_order, 'get_total_refunded_for_item') &&
+                                method_exists($wc_item, 'get_id') &&
+                                floatval($wc_order->get_total_refunded_for_item($wc_item->get_id())) >= $item_total
+                            ) {
+                                continue;
+                            }
+                        }
+
                         $product_id = method_exists($wc_item, 'get_product_id') ? absint($wc_item->get_product_id()) : 0;
                         if ($product_id <= 0) {
                             continue;
                         }
-                        $paid_courses[$product_id] = true;
+
+                        $candidate_ids = [$product_id];
                         foreach (['_learnpress_course', '_lp_course'] as $meta_key) {
                             $mapped = get_post_meta($product_id, $meta_key, true);
                             if (is_array($mapped)) {
                                 foreach (array_map('absint', $mapped) as $mapped_id) {
                                     if ($mapped_id > 0) {
-                                        $paid_courses[$mapped_id] = true;
+                                        $candidate_ids[] = $mapped_id;
                                     }
                                 }
                             } elseif (absint($mapped) > 0) {
-                                $paid_courses[absint($mapped)] = true;
+                                $candidate_ids[] = absint($mapped);
                             }
                         }
+
+                        foreach ($candidate_ids as $cid) {
+                            if (get_post_type($cid) === 'lp_course' && self::get_course_catalog_price($cid) <= 0) {
+                                continue;
+                            }
+                            $paid_courses[$cid] = true;
+                        }
                     }
+                }
+
+                if (count($wc_orders) < $batch_size) {
+                    break;
                 }
             }
         }
@@ -3890,7 +3983,7 @@ class TSMB_Notifications
             'permission_callback' => [__CLASS__, 'permission_check'],
             'args'                => [
                 'token' => [
-                    'required'          => true,
+                    'required'          => false,
                     'sanitize_callback' => 'sanitize_text_field',
                 ],
                 'platform' => [

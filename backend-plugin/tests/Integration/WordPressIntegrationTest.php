@@ -206,11 +206,11 @@ final class WordPressIntegrationTest extends WP_UnitTestCase
             ]);
         }
 
-        // 1. Guest accesses preview lesson (200) but blocked on paid (401) and draft (403)
+        // 1. Guest accesses preview lesson (200) and gets uniform 401 on non-preview paid & draft lessons (prevents ID enumeration)
         wp_set_current_user(0);
         $this->assertSame(200, rest_do_request(new WP_REST_Request('GET', '/thrivingskill/v1/lessons/' . $preview_id))->get_status());
         $this->assertSame(401, rest_do_request(new WP_REST_Request('GET', '/thrivingskill/v1/lessons/' . $paid_lesson_id))->get_status());
-        $this->assertSame(403, rest_do_request(new WP_REST_Request('GET', '/thrivingskill/v1/lessons/' . $draft_lesson_id))->get_status());
+        $this->assertSame(401, rest_do_request(new WP_REST_Request('GET', '/thrivingskill/v1/lessons/' . $draft_lesson_id))->get_status());
 
         // 2. Unenrolled subscriber blocked from paid & draft lessons (403)
         wp_set_current_user($student_id);
@@ -280,9 +280,10 @@ final class WordPressIntegrationTest extends WP_UnitTestCase
         $pendingRes = rest_do_request($enrollCheckPending);
         $this->assertSame(200, $pendingRes->get_status());
         $this->assertFalse($pendingRes->get_data()['payment_confirmed']);
+        $this->assertNotContains($course_id, $pendingRes->get_data()['paid_course_ids']);
         $this->assertFalse(TSMB_Rest_API::filter_learnpress_can_enroll_course(true, $course_id, $student_id));
 
-        // Mark real WC order completed -> guard allows enrollment and /enrollments confirms payment
+        // Mark real WC order completed -> guard allows enrollment and /enrollments confirms payment + paid_course_ids
         $order->set_status('completed');
         $order->save();
         TSMB_Rest_API::reset_request_caches();
@@ -291,7 +292,18 @@ final class WordPressIntegrationTest extends WP_UnitTestCase
         $this->assertSame(200, $paidRes->get_status());
         $this->assertTrue($paidRes->get_data()['payment_confirmed']);
         $this->assertSame('completed', $paidRes->get_data()['order_status']);
+        $this->assertContains($course_id, $paidRes->get_data()['paid_course_ids']);
         $this->assertTrue(TSMB_Rest_API::filter_learnpress_can_enroll_course(true, $course_id, $student_id));
+
+        // Mark real WC order refunded -> paid_course_ids immediately revokes the course
+        $order->set_status('refunded');
+        $order->save();
+        TSMB_Rest_API::reset_request_caches();
+
+        $refundedRes = rest_do_request($enrollCheckPending);
+        $this->assertSame(200, $refundedRes->get_status());
+        $this->assertFalse($refundedRes->get_data()['payment_confirmed']);
+        $this->assertNotContains($course_id, $refundedRes->get_data()['paid_course_ids']);
     }
 
     public function test_corporate_inquiry_and_support_tickets_persist_and_enforce_user_scoping(): void

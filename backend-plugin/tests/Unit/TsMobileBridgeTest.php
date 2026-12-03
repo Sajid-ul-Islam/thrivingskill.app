@@ -916,4 +916,63 @@ final class TsMobileBridgeTest extends TestCase
         $this->assertNotContains(913, $data['paid_course_ids']);
         $this->assertTrue($data['payment_confirmed']);
     }
+
+    public function test_paid_course_ids_paginates_past_50_orders_and_excludes_free_items_in_mixed_orders(): void
+    {
+        $uid = wp_insert_user(['user_login' => 'heavy_buyer', 'user_email' => 'heavy@example.com']);
+        wp_set_current_user($uid);
+
+        // Paid course #950 (1500 BDT), Free course #951 (0 BDT), Older paid eBook course #952 (199 BDT)
+        TSMB_Test_State::$posts[950] = (object) ['ID' => 950, 'post_type' => 'lp_course', 'post_status' => 'publish'];
+        TSMB_Test_State::$posts[951] = (object) ['ID' => 951, 'post_type' => 'lp_course', 'post_status' => 'publish'];
+        TSMB_Test_State::$posts[952] = (object) ['ID' => 952, 'post_type' => 'lp_course', 'post_status' => 'publish'];
+        TSMB_Test_State::$post_meta[950]['_lp_price'] = 1500;
+        TSMB_Test_State::$post_meta[951]['_lp_price'] = 0;
+        TSMB_Test_State::$post_meta[952]['_lp_price'] = 199;
+
+        // Mixed LearnPress order with positive order total containing BOTH paid (#950) and free (#951) courses
+        TSMB_Test_State::$post_meta[5001]['_order_total'] = '1500';
+        TSMB_Test_State::$lp_orders[5001] = [
+            'user_id' => $uid,
+            'status'  => 'completed',
+            'items'   => [
+                ['course_id' => 950, 'total' => 1500],
+                ['course_id' => 951, 'total' => 0],
+            ],
+        ];
+
+        // Mixed LearnPress order WITHOUT explicit per-item totals still excludes free course #951 via catalog price
+        TSMB_Test_State::$post_meta[5002]['_order_total'] = '1500';
+        TSMB_Test_State::$lp_orders[5002] = [
+            'user_id' => $uid,
+            'status'  => 'completed',
+            'items'   => [
+                ['course_id' => 950],
+                ['course_id' => 951],
+            ],
+        ];
+
+        // 105 WooCommerce orders so course #952 sits past the old 50-order AND 100-order batch boundary
+        for ($i = 1; $i <= 104; $i++) {
+            TSMB_Test_State::$wc_orders[] = [
+                'user_id'     => $uid,
+                'status'      => 'completed',
+                'product_ids' => [950, 951],
+            ];
+        }
+        TSMB_Test_State::$wc_orders[] = [
+            'user_id'     => $uid,
+            'status'      => 'completed',
+            'product_ids' => [952],
+        ];
+
+        $res  = TSMB_Rest_API::get_user_enrollments(new WP_REST_Request([]));
+        $data = $res->get_data();
+
+        $this->assertSame('success', $data['status']);
+        $this->assertContains(950, $data['paid_course_ids']);
+        $this->assertContains(952, $data['paid_course_ids']);
+        $this->assertNotContains(951, $data['paid_course_ids']);
+        $this->assertSame(2, TSMB_Test_State::$wc_query_count);
+    }
 }

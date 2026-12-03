@@ -1189,6 +1189,11 @@ function get_posts($args = []): array
                 $ids[] = $oid;
             }
         }
+        $per_page = intval($args['posts_per_page'] ?? 0);
+        $paged    = max(1, intval($args['paged'] ?? 1));
+        if ($per_page > 0) {
+            $ids = array_slice($ids, ($paged - 1) * $per_page, $per_page);
+        }
         return $ids;
     }
     return [];
@@ -1209,6 +1214,11 @@ function wc_get_orders($args = []): array
         if ($order['user_id'] === $uid && in_array($order['status'], (array) ($args['status'] ?? []), true)) {
             $out[] = new TSMB_Fake_WC_Order($uid, $order['status'], $order['product_ids']);
         }
+    }
+    $limit = intval($args['limit'] ?? 0);
+    $page  = max(1, intval($args['page'] ?? 1));
+    if ($limit > 0) {
+        $out = array_slice($out, ($page - 1) * $limit, $limit);
     }
     return $out;
 }
