@@ -1611,6 +1611,7 @@ class TSMB_Rest_API
         $order_id            = isset($request['order_id']) ? absint($request['order_id']) : 0;
         $order_key           = isset($request['order_key']) ? sanitize_text_field((string) $request['order_key']) : '';
         $enrolled_course_ids = self::get_user_enrolled_course_ids($user_id);
+        $paid_course_ids     = self::get_user_paid_course_ids($user_id);
 
         $is_enrolled = false;
         if ($course_id > 0) {
@@ -1632,6 +1633,12 @@ class TSMB_Rest_API
                     $payment_confirmed = ($order->is_paid() || in_array($order_status, ['completed', 'processing'], true));
                 }
             }
+        } elseif ($order_id === 0) {
+            if ($course_id > 0) {
+                $payment_confirmed = in_array($course_id, $paid_course_ids, true);
+            } else {
+                $payment_confirmed = !empty($paid_course_ids);
+            }
         }
 
         return rest_ensure_response([
@@ -1640,6 +1647,7 @@ class TSMB_Rest_API
             'course_id'           => $course_id > 0 ? $course_id : null,
             'enrolled'            => $is_enrolled,
             'enrolled_course_ids' => array_values(array_unique(array_map('intval', $enrolled_course_ids))),
+            'paid_course_ids'     => array_values(array_unique(array_map('intval', $paid_course_ids))),
             'order_id'            => $order_id > 0 ? $order_id : null,
             'order_status'        => $order_status,
             'payment_confirmed'   => $payment_confirmed,
@@ -1754,19 +1762,19 @@ class TSMB_Rest_API
         return !empty(self::get_course_ids_for_lesson($lesson_id));
     }
 
-    private static function has_user_paid_for_course(int $user_id, int $course_id): bool
+    private static function get_user_paid_course_ids(int $user_id): array
     {
-        if ($user_id <= 0 || $course_id <= 0) {
-            return false;
+        if ($user_id <= 0) {
+            return [];
         }
 
         if (isset(self::$user_paid_courses_cache[$user_id])) {
-            return isset(self::$user_paid_courses_cache[$user_id][$course_id]);
+            return array_values(array_map('intval', array_keys(self::$user_paid_courses_cache[$user_id])));
         }
 
         $paid_courses = [];
 
-        // Check completed LearnPress orders once per user per request.
+        // Check completed LearnPress orders once per user per request (excluding ৳0 free enrollment orders).
         $lp_orders = get_posts([
             'post_type'      => 'lp_order',
             'post_status'    => 'lp-completed',
@@ -1783,6 +1791,10 @@ class TSMB_Rest_API
         ]);
         if (is_array($lp_orders) && function_exists('learn_press_get_order')) {
             foreach ($lp_orders as $lp_order_id) {
+                $raw_lp_total = get_post_meta($lp_order_id, '_order_total', true);
+                if ($raw_lp_total !== '' && $raw_lp_total !== null && floatval($raw_lp_total) <= 0) {
+                    continue;
+                }
                 $lp_order = learn_press_get_order($lp_order_id);
                 if (!$lp_order || !method_exists($lp_order, 'get_items')) {
                     continue;
@@ -1790,6 +1802,10 @@ class TSMB_Rest_API
                 foreach ((array) $lp_order->get_items() as $item) {
                     $item_course_id = is_array($item) ? absint($item['course_id'] ?? 0) : 0;
                     if ($item_course_id > 0) {
+                        $course_price = floatval(get_post_meta($item_course_id, '_lp_price', true));
+                        if ($course_price <= 0 && ($raw_lp_total === '' || $raw_lp_total === null)) {
+                            continue;
+                        }
                         $paid_courses[$item_course_id] = true;
                     }
                 }
@@ -1818,8 +1834,32 @@ class TSMB_Rest_API
                     if (!$is_paid) {
                         continue;
                     }
+                    if (method_exists($wc_order, 'get_total')) {
+                        $order_total = floatval($wc_order->get_total());
+                        if ($order_total <= 0) {
+                            continue;
+                        }
+                        if (
+                            method_exists($wc_order, 'get_total_refunded') &&
+                            floatval($wc_order->get_total_refunded()) >= $order_total
+                        ) {
+                            continue;
+                        }
+                    }
 
                     foreach ($wc_order->get_items() as $wc_item) {
+                        if (
+                            method_exists($wc_order, 'get_qty_refunded_for_item') &&
+                            method_exists($wc_item, 'get_id') &&
+                            method_exists($wc_item, 'get_quantity')
+                        ) {
+                            $qty          = max(1, intval($wc_item->get_quantity()));
+                            $qty_refunded = abs(intval($wc_order->get_qty_refunded_for_item($wc_item->get_id())));
+                            if ($qty_refunded >= $qty) {
+                                continue;
+                            }
+                        }
+
                         $product_id = method_exists($wc_item, 'get_product_id') ? absint($wc_item->get_product_id()) : 0;
                         if ($product_id <= 0) {
                             continue;
@@ -1844,7 +1884,18 @@ class TSMB_Rest_API
 
         self::$user_paid_courses_cache[$user_id] = $paid_courses;
 
-        if (isset($paid_courses[$course_id])) {
+        return array_values(array_map('intval', array_keys($paid_courses)));
+    }
+
+    private static function has_user_paid_for_course(int $user_id, int $course_id): bool
+    {
+        if ($user_id <= 0 || $course_id <= 0) {
+            return false;
+        }
+
+        self::get_user_paid_course_ids($user_id);
+
+        if (isset(self::$user_paid_courses_cache[$user_id][$course_id])) {
             return true;
         }
 

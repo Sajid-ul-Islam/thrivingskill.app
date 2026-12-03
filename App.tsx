@@ -444,6 +444,7 @@ function App() {
   const [envReady, setEnvReady] = useState(false);
   const [envError, setEnvError] = useState<string | null>(null);
 
+  // Single startup owner for environment initialization and splash-cache AsyncStorage hydration.
   useEffect(() => {
     let mounted = true;
     Promise.all([Env.init(), hydrateSplashCache().catch(() => null)])

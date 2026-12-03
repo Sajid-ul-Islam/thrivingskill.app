@@ -23,14 +23,127 @@ import { typography, MIN_TOUCH_TARGET } from '../../theme/typography';
 import { SpringPressable } from '../common/SpringPressable';
 import { triggerHaptic } from '../../utils/haptics';
 import { SiteNavigationService, EbookItem } from '../../services/site/siteNavigationService';
-import { CompanionService } from '../../services/api/companionService';
+import { CompanionService, ServerEnrollmentCheck } from '../../services/api/companionService';
 import { Env } from '../../config/env';
 
 export const STORAGE_KEY_PURCHASED_EBOOKS = '@ts_purchased_ebooks';
 
+const REVOKED_OR_UNPAID_ORDER_STATUSES = new Set([
+  'refunded',
+  'cancelled',
+  'failed',
+  'pending',
+  'on-hold',
+]);
+
 export function getEbookEntitlementStorageKey(userId?: string | number | null): string {
   const scope = userId ? `_u_${String(userId).trim()}` : '_guest';
   return `${STORAGE_KEY_PURCHASED_EBOOKS}:${scope}`;
+}
+
+export interface EbookCourseCatalogRef {
+  id: string;
+  slug?: string;
+  price?: number;
+  priceBdt?: number;
+  isFree?: boolean;
+}
+
+/**
+ * Resolves server-verified eBook entitlements strictly from confirmed server payment/entitlement records.
+ * - Paid eBooks (price > 0) require server-verified paid entitlement (`paidCourseIds` or explicit
+ *   `paymentConfirmed === true` on legacy plugin responses), never unpaid/refunded orders or free enrollments.
+ * - Pending client-side enrollments from LearningContext are never accepted as proof of purchase.
+ */
+export function resolveVerifiedEbookEntitlements(
+  ebooksCatalog: EbookItem[],
+  serverCheck: ServerEnrollmentCheck | null,
+  courses: EbookCourseCatalogRef[]
+): string[] {
+  if (!serverCheck) return [];
+
+  const normalizedOrderStatus = String(serverCheck.orderStatus || '')
+    .trim()
+    .toLowerCase();
+  const isRevokedOrUnpaidOrder =
+    normalizedOrderStatus.length > 0 && REVOKED_OR_UNPAID_ORDER_STATUSES.has(normalizedOrderStatus);
+
+  const courseById = new Map<string, EbookCourseCatalogRef>();
+  const slugByCourseId = new Map<string, string>();
+  courses.forEach((c) => {
+    if (!c?.id) return;
+    const cid = String(c.id).trim();
+    courseById.set(cid, c);
+    if (c.slug) {
+      slugByCourseId.set(cid, String(c.slug).trim());
+    }
+  });
+
+  const isCourseMarkedFree = (courseId: string): boolean => {
+    const course = courseById.get(courseId);
+    if (!course) return false;
+    if (course.isFree === true) return true;
+    const hasExplicitPrice = course.priceBdt !== undefined || course.price !== undefined;
+    if (!hasExplicitPrice) return false;
+    return Number(course.priceBdt ?? 0) <= 0 && Number(course.price ?? 0) <= 0;
+  };
+
+  const hasExplicitPaidList = Array.isArray(serverCheck.paidCourseIds);
+  const paidIdSet = new Set(
+    (serverCheck.paidCourseIds || []).map((id) => String(id).trim()).filter(Boolean)
+  );
+  const enrolledIdSet = new Set(
+    (serverCheck.enrolledCourseIds || []).map((id) => String(id).trim()).filter(Boolean)
+  );
+
+  const matchesInSet = (
+    book: EbookItem,
+    idSet: Set<string>,
+    requireNonFreeCourse: boolean
+  ): boolean => {
+    const target = book.courseId ? String(book.courseId).trim() : '';
+    if (!target) return false;
+
+    if (idSet.has(target)) {
+      if (requireNonFreeCourse && isCourseMarkedFree(target)) return false;
+      return true;
+    }
+    if (idSet.has(book.id)) {
+      if (requireNonFreeCourse && isCourseMarkedFree(book.id)) return false;
+      return true;
+    }
+    for (const candidateId of idSet) {
+      if (slugByCourseId.get(candidateId) === target) {
+        if (requireNonFreeCourse && isCourseMarkedFree(candidateId)) return false;
+        return true;
+      }
+    }
+    return false;
+  };
+
+  const resolved = new Set<string>();
+  ebooksCatalog.forEach((book) => {
+    const isPaidEbook = Number(book.price) > 0;
+    if (isPaidEbook) {
+      if (isRevokedOrUnpaidOrder) return;
+      if (hasExplicitPaidList) {
+        if (matchesInSet(book, paidIdSet, true)) {
+          resolved.add(book.id);
+        }
+        return;
+      }
+      if (serverCheck.paymentConfirmed === true && matchesInSet(book, enrolledIdSet, true)) {
+        resolved.add(book.id);
+      }
+      return;
+    }
+
+    if (matchesInSet(book, paidIdSet, false) || matchesInSet(book, enrolledIdSet, false)) {
+      resolved.add(book.id);
+    }
+  });
+
+  return Array.from(resolved);
 }
 
 export interface EbookModalProps {
@@ -53,83 +166,61 @@ export const EbookModal: React.FC<EbookModalProps> = ({
   const insets = useSafeAreaInsets();
   const { showToast } = useFeedback();
   const { user, isAuthenticated } = useAuth();
-  const { courses, userProgress } = useLearning();
+  const { courses } = useLearning();
 
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
   const [serverPurchasedIds, setServerPurchasedIds] = useState<string[]>([]);
 
-  // Synchronize eBook entitlements against server-verified LearnPress enrollments (and account-scoped offline cache).
+  // Synchronize eBook entitlements strictly against server-verified paid entitlements.
+  // Account-scoped AsyncStorage is used ONLY as an offline fallback for previously server-verified IDs,
+  // never falling back to LearningContext.userProgress (which can contain pending or free enrollments).
   useEffect(() => {
     if (!visible) return;
     let active = true;
+    let serverSettled = false;
 
     const ebooksCatalog = SiteNavigationService.getEbooks();
-    const resolveMatchedEbookIds = (enrolledCourseIds: string[]): string[] => {
-      const idSet = new Set(enrolledCourseIds.map((id) => String(id).trim()));
-      const slugByCourseId = new Map<string, string>();
-      courses.forEach((c) => {
-        if (c?.id && c?.slug) {
-          slugByCourseId.set(String(c.id), String(c.slug));
-        }
-      });
-
-      const resolved = new Set<string>();
-      ebooksCatalog.forEach((book) => {
-        const target = book.courseId ? String(book.courseId).trim() : '';
-        if (!target) return;
-        if (idSet.has(target) || idSet.has(book.id)) {
-          resolved.add(book.id);
-          return;
-        }
-        for (const enrolledId of idSet) {
-          if (slugByCourseId.get(enrolledId) === target) {
-            resolved.add(book.id);
-            break;
-          }
-        }
-      });
-      return Array.from(resolved);
-    };
 
     if (!isAuthenticated || !user?.id) {
       setServerPurchasedIds([]);
       return;
     }
 
+    // Clear previous learner state immediately before loading scoped cache / server truth.
+    setServerPurchasedIds([]);
     const storageKey = getEbookEntitlementStorageKey(user.id);
-    const enrolledFromContext = Object.keys(userProgress || {});
-    if (enrolledFromContext.length > 0) {
-      setServerPurchasedIds(resolveMatchedEbookIds(enrolledFromContext));
-    } else {
-      AsyncStorage.getItem(storageKey)
-        .then((data) => {
-          if (!active || !data) return;
-          try {
-            const parsed = JSON.parse(data);
-            if (Array.isArray(parsed)) {
-              setServerPurchasedIds(parsed.map(String));
-            }
-          } catch {
-            // Ignore malformed cache
+
+    AsyncStorage.getItem(storageKey)
+      .then((data) => {
+        if (!active || serverSettled || !data) return;
+        try {
+          const parsed = JSON.parse(data);
+          if (Array.isArray(parsed)) {
+            setServerPurchasedIds(parsed.map(String));
           }
-        })
-        .catch(() => {});
-    }
+        } catch {
+          // Ignore malformed offline cache
+        }
+      })
+      .catch(() => {});
 
     CompanionService.checkServerEnrollment()
       .then((serverCheck) => {
         if (!active || !serverCheck) return;
-        const verifiedIds = resolveMatchedEbookIds(serverCheck.enrolledCourseIds || []);
+        serverSettled = true;
+        const verifiedIds = resolveVerifiedEbookEntitlements(ebooksCatalog, serverCheck, courses);
         setServerPurchasedIds(verifiedIds);
         AsyncStorage.setItem(storageKey, JSON.stringify(verifiedIds)).catch(() => {});
       })
-      .catch(() => {});
+      .catch(() => {
+        // Network/server error: keep previously server-verified account-scoped offline cache (or [] if none).
+      });
 
     return () => {
       active = false;
     };
-  }, [visible, isAuthenticated, user?.id, courses, userProgress]);
+  }, [visible, isAuthenticated, user?.id, courses]);
 
   if (!visible) return null;
 
@@ -307,7 +398,8 @@ export const EbookModal: React.FC<EbookModalProps> = ({
           ]}
         >
           {filteredEbooks.map((book) => {
-            const isPurchased = effectivePurchasedIds.includes(book.id) || !!book.isPurchased;
+            const isPurchased =
+              effectivePurchasedIds.includes(book.id) || (book.price <= 0 && !!book.isPurchased);
             return (
               <View
                 key={book.id}

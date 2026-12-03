@@ -30,7 +30,20 @@ export const DEFAULT_SPLASH_BG_COLOR = '#012B55';
 const HEX_COLOR_REGEX = /^#[0-9A-Fa-f]{6}$/;
 
 let cachedSplashMemory: CachedSplashCampaign | null = null;
+let hasHydratedSplashCache = false;
+let inFlightHydratePromise: Promise<CachedSplashCampaign | null> | null = null;
 const splashListeners = new Set<(splash: CachedSplashCampaign | null) => void>();
+
+export function isSplashCacheHydrated(): boolean {
+  return hasHydratedSplashCache;
+}
+
+export function resetSplashCacheState(): void {
+  cachedSplashMemory = null;
+  hasHydratedSplashCache = false;
+  inFlightHydratePromise = null;
+  notifySplashListeners(null);
+}
 
 function notifySplashListeners(next: CachedSplashCampaign | null): void {
   splashListeners.forEach((fn) => {
@@ -122,27 +135,53 @@ export function getCachedSplashSync(nowMs: number = Date.now()): CachedSplashCam
 
 /**
  * Hydrates cached splash metadata from AsyncStorage during app startup (no network I/O).
+ * App.tsx is the single startup owner; concurrent calls are deduplicated and subscribers are notified.
  */
-export async function hydrateSplashCache(
-  nowMs: number = Date.now()
-): Promise<CachedSplashCampaign | null> {
-  try {
-    const raw = await AsyncStorage.getItem(SPLASH_CACHE_STORAGE_KEY);
-    if (!raw) {
-      cachedSplashMemory = null;
-      return null;
-    }
-    const parsed = JSON.parse(raw) as CachedSplashCampaign;
-    if (!isSplashCampaignActive(parsed, nowMs)) {
-      cachedSplashMemory = null;
-      return null;
-    }
-    cachedSplashMemory = parsed;
-    return parsed;
-  } catch {
-    cachedSplashMemory = null;
-    return null;
+export async function hydrateSplashCache(nowMs?: number): Promise<CachedSplashCampaign | null> {
+  const effectiveNow = nowMs ?? Date.now();
+
+  if (nowMs === undefined && inFlightHydratePromise) {
+    return inFlightHydratePromise;
   }
+
+  const runHydrate = async (): Promise<CachedSplashCampaign | null> => {
+    try {
+      const raw = await AsyncStorage.getItem(SPLASH_CACHE_STORAGE_KEY);
+      if (!raw) {
+        cachedSplashMemory = null;
+        hasHydratedSplashCache = true;
+        notifySplashListeners(null);
+        return null;
+      }
+      const parsed = JSON.parse(raw) as CachedSplashCampaign;
+      if (!isSplashCampaignActive(parsed, effectiveNow)) {
+        cachedSplashMemory = null;
+        hasHydratedSplashCache = true;
+        await AsyncStorage.removeItem(SPLASH_CACHE_STORAGE_KEY).catch(() => {});
+        notifySplashListeners(null);
+        return null;
+      }
+      cachedSplashMemory = parsed;
+      hasHydratedSplashCache = true;
+      notifySplashListeners(parsed);
+      return parsed;
+    } catch {
+      cachedSplashMemory = null;
+      hasHydratedSplashCache = true;
+      notifySplashListeners(null);
+      return null;
+    } finally {
+      if (nowMs === undefined) {
+        inFlightHydratePromise = null;
+      }
+    }
+  };
+
+  const promise = runHydrate();
+  if (nowMs === undefined) {
+    inFlightHydratePromise = promise;
+  }
+  return promise;
 }
 
 /**
@@ -155,6 +194,7 @@ export async function syncRemoteSplashCampaign(
 ): Promise<CachedSplashCampaign | null> {
   if (!campaign || !isSplashCampaignActive(campaign, nowMs)) {
     cachedSplashMemory = null;
+    hasHydratedSplashCache = true;
     await AsyncStorage.removeItem(SPLASH_CACHE_STORAGE_KEY).catch(() => {});
     notifySplashListeners(null);
     return null;
@@ -224,6 +264,7 @@ export async function syncRemoteSplashCampaign(
   };
 
   cachedSplashMemory = record;
+  hasHydratedSplashCache = true;
   await AsyncStorage.setItem(SPLASH_CACHE_STORAGE_KEY, JSON.stringify(record)).catch(() => {});
   notifySplashListeners(record);
   return record;

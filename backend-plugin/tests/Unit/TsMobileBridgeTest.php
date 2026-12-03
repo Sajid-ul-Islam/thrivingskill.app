@@ -882,4 +882,38 @@ final class TsMobileBridgeTest extends TestCase
         $this->assertTrue($state['progress']['902']['isCompleted']);
         $this->assertSame('passed', $state['progress']['902']['grade']);
     }
+
+    public function test_get_user_enrollments_separates_paid_course_ids_from_free_and_refunded(): void
+    {
+        $uid = wp_insert_user(['user_login' => 'ebook_entitlement_user', 'user_email' => 'ebook@example.com']);
+        wp_set_current_user($uid);
+
+        TSMB_Test_State::$posts[911] = (object) ['ID' => 911, 'post_type' => 'lp_course', 'post_status' => 'publish'];
+        TSMB_Test_State::$posts[912] = (object) ['ID' => 912, 'post_type' => 'lp_course', 'post_status' => 'publish'];
+        TSMB_Test_State::$posts[913] = (object) ['ID' => 913, 'post_type' => 'lp_course', 'post_status' => 'publish'];
+        TSMB_Test_State::$post_meta[911]['_lp_price'] = 199;
+        TSMB_Test_State::$post_meta[912]['_lp_price'] = 0;
+        TSMB_Test_State::$post_meta[913]['_lp_price'] = 299;
+
+        TSMB_Test_State::$enrolled_courses[$uid] = [911, 912, 913];
+        TSMB_Test_State::$wc_orders[] = [
+            'user_id'     => $uid,
+            'status'      => 'completed',
+            'product_ids' => [911],
+        ];
+        TSMB_Test_State::$wc_orders[] = [
+            'user_id'     => $uid,
+            'status'      => 'refunded',
+            'product_ids' => [913],
+        ];
+
+        $res  = TSMB_Rest_API::get_user_enrollments(new WP_REST_Request([]));
+        $data = $res->get_data();
+
+        $this->assertSame('success', $data['status']);
+        $this->assertContains(911, $data['paid_course_ids']);
+        $this->assertNotContains(912, $data['paid_course_ids']);
+        $this->assertNotContains(913, $data['paid_course_ids']);
+        $this->assertTrue($data['payment_confirmed']);
+    }
 }

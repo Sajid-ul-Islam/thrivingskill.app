@@ -20,7 +20,6 @@ import {
   CachedSplashCampaign,
   DEFAULT_SPLASH_BG_COLOR,
   getCachedSplashSync,
-  hydrateSplashCache,
   subscribeSplashCache,
 } from '../../services/splash/splashCacheService';
 
@@ -60,25 +59,16 @@ export const BrandSplashScreen: React.FC<BrandSplashScreenProps> = ({
   );
   const [imageLoadFailed, setImageLoadFailed] = useState(false);
 
+  // Startup splash cache hydration is owned exclusively by App.tsx.
+  // BrandSplashScreen reads synchronously from memory and subscribes for updates without re-reading AsyncStorage.
   useEffect(() => {
-    let active = true;
-    hydrateSplashCache()
-      .then((cached) => {
-        if (active && cached) {
-          setImageLoadFailed(false);
-          setCachedSplash(cached);
-        }
-      })
-      .catch(() => {});
+    const syncCurrent = getCachedSplashSync();
+    setCachedSplash(syncCurrent);
     const unsubscribe = subscribeSplashCache((next) => {
-      if (!active) return;
       setImageLoadFailed(false);
       setCachedSplash(next);
     });
-    return () => {
-      active = false;
-      unsubscribe();
-    };
+    return unsubscribe;
   }, []);
 
   const useRemotePoster = Boolean(cachedSplash && cachedSplash.prefetched && !imageLoadFailed);

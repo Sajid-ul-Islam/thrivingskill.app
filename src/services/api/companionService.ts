@@ -70,6 +70,7 @@ export interface LeanFeedPageResponse {
 export interface ServerEnrollmentCheck {
   enrolled: boolean;
   enrolledCourseIds: string[];
+  paidCourseIds?: string[];
   orderStatus?: string | null;
   paymentConfirmed?: boolean;
 }
@@ -341,6 +342,7 @@ export class CompanionService {
         status?: string;
         enrolled?: boolean;
         enrolled_course_ids?: (number | string)[];
+        paid_course_ids?: (number | string)[];
         order_status?: string | null;
         payment_confirmed?: boolean;
       }>(Endpoints.COMPANION.ENROLLMENTS, query, {
@@ -360,6 +362,9 @@ export class CompanionService {
         enrolledCourseIds: Array.isArray(res.enrolled_course_ids)
           ? res.enrolled_course_ids.map((cid) => String(cid))
           : [],
+        paidCourseIds: Array.isArray(res.paid_course_ids)
+          ? res.paid_course_ids.map((cid) => String(cid))
+          : undefined,
         orderStatus: res.order_status ?? null,
         paymentConfirmed: Boolean(res.payment_confirmed),
       };

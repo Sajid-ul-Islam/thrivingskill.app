@@ -42,35 +42,124 @@ jobs:
       - name: Package ts-mobile-bridge.zip
         run: python3 scripts/package_plugin.py
 
-      - name: Validate SSH deployment secrets
-        env:
-          WP_SSH_HOST: ${{ secrets.WP_SSH_HOST }}
-          WP_SSH_USER: ${{ secrets.WP_SSH_USER }}
-          WP_SSH_PRIVATE_KEY: ${{ secrets.WP_SSH_PRIVATE_KEY }}
-          WP_SITE_PATH: ${{ secrets.WP_SITE_PATH }}
-        run: |
-          if [ -z "$WP_SSH_HOST" ] || [ -z "$WP_SSH_USER" ] || [ -z "$WP_SSH_PRIVATE_KEY" ] || [ -z "$WP_SITE_PATH" ]; then
-            echo "::error::Missing required environment secrets (WP_SSH_HOST, WP_SSH_USER, WP_SSH_PRIVATE_KEY, WP_SITE_PATH)."
-            exit 1
-          fi
-
-      - name: Upload & Activate via WP-CLI over SSH
+      - name: Validate SSH deployment secrets & pinned host identity
         env:
           WP_SSH_HOST: ${{ secrets.WP_SSH_HOST }}
           WP_SSH_PORT: ${{ secrets.WP_SSH_PORT || '22' }}
           WP_SSH_USER: ${{ secrets.WP_SSH_USER }}
           WP_SSH_PRIVATE_KEY: ${{ secrets.WP_SSH_PRIVATE_KEY }}
+          WP_SSH_KNOWN_HOSTS: ${{ secrets.WP_SSH_KNOWN_HOSTS }}
+          WP_SSH_HOST_FINGERPRINT: ${{ secrets.WP_SSH_HOST_FINGERPRINT }}
           WP_SITE_PATH: ${{ secrets.WP_SITE_PATH }}
         run: |
-          mkdir -p ~/.ssh
-          printf '%s\n' "$WP_SSH_PRIVATE_KEY" > ~/.ssh/deploy_key
-          chmod 600 ~/.ssh/deploy_key
-          ssh-keyscan -p "$WP_SSH_PORT" "$WP_SSH_HOST" >> ~/.ssh/known_hosts
+          set -euo pipefail
+          if [ -z "$WP_SSH_HOST" ] || [ -z "$WP_SSH_USER" ] || [ -z "$WP_SSH_PRIVATE_KEY" ] || [ -z "$WP_SSH_KNOWN_HOSTS" ] || [ -z "$WP_SITE_PATH" ]; then
+            echo "::error::Missing required environment secrets (WP_SSH_HOST, WP_SSH_USER, WP_SSH_PRIVATE_KEY, WP_SSH_KNOWN_HOSTS, WP_SITE_PATH)."
+            exit 1
+          fi
 
-          scp -i ~/.ssh/deploy_key -P "$WP_SSH_PORT" backend-plugin/ts-mobile-bridge.zip "${WP_SSH_USER}@${WP_SSH_HOST}:/tmp/ts-mobile-bridge.zip"
-          ssh -i ~/.ssh/deploy_key -p "$WP_SSH_PORT" "${WP_SSH_USER}@${WP_SSH_HOST}" \
-            "wp plugin install /tmp/ts-mobile-bridge.zip --activate --force --path='${WP_SITE_PATH}' && rm -f /tmp/ts-mobile-bridge.zip"
-          rm -f ~/.ssh/deploy_key
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+          trap 'rm -f ~/.ssh/known_hosts.validate' EXIT
+          printf '%s\n' "$WP_SSH_KNOWN_HOSTS" > ~/.ssh/known_hosts.validate
+          chmod 600 ~/.ssh/known_hosts.validate
+
+          # Validate pinned known_hosts format and confirm entry matches target host/port.
+          ssh-keygen -lf ~/.ssh/known_hosts.validate -E sha256 >/dev/null
+          LOOKUP_HOST="$WP_SSH_HOST"
+          if [ "$WP_SSH_PORT" != "22" ]; then
+            LOOKUP_HOST="[${WP_SSH_HOST}]:${WP_SSH_PORT}"
+          fi
+          if ! ssh-keygen -F "$LOOKUP_HOST" -f ~/.ssh/known_hosts.validate >/dev/null 2>&1; then
+            echo "::error::WP_SSH_KNOWN_HOSTS does not contain a verified host key entry for ${LOOKUP_HOST}."
+            exit 1
+          fi
+
+          # Optional extra SHA256 fingerprint pin verification when WP_SSH_HOST_FINGERPRINT is configured.
+          if [ -n "$WP_SSH_HOST_FINGERPRINT" ]; then
+            if ! ssh-keygen -lf ~/.ssh/known_hosts.validate -E sha256 | awk '{print $2}' | grep -Fxq "$WP_SSH_HOST_FINGERPRINT"; then
+              echo "::error::Pinned WP_SSH_KNOWN_HOSTS key does not match WP_SSH_HOST_FINGERPRINT."
+              exit 1
+            fi
+          fi
+
+      - name: Upload, Backup & Activate via WP-CLI over Pinned SSH
+        id: deploy_ssh
+        env:
+          WP_SSH_HOST: ${{ secrets.WP_SSH_HOST }}
+          WP_SSH_PORT: ${{ secrets.WP_SSH_PORT || '22' }}
+          WP_SSH_USER: ${{ secrets.WP_SSH_USER }}
+          WP_SSH_PRIVATE_KEY: ${{ secrets.WP_SSH_PRIVATE_KEY }}
+          WP_SSH_KNOWN_HOSTS: ${{ secrets.WP_SSH_KNOWN_HOSTS }}
+          WP_SITE_PATH: ${{ secrets.WP_SITE_PATH }}
+          DEPLOY_RUN_ID: ${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+          trap 'rm -f ~/.ssh/deploy_key ~/.ssh/known_hosts' EXIT
+
+          printf '%s\n' "$WP_SSH_PRIVATE_KEY" > ~/.ssh/deploy_key
+          printf '%s\n' "$WP_SSH_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          chmod 600 ~/.ssh/deploy_key ~/.ssh/known_hosts
+
+          SSH_OPTS=(
+            -i ~/.ssh/deploy_key
+            -o StrictHostKeyChecking=yes
+            -o UserKnownHostsFile=~/.ssh/known_hosts
+            -o IdentitiesOnly=yes
+            -o BatchMode=yes
+          )
+
+          REMOTE_ZIP="/tmp/ts-mobile-bridge-${DEPLOY_RUN_ID}.zip"
+          REMOTE_BACKUP="/tmp/ts-mobile-bridge-backup-${DEPLOY_RUN_ID}.tar.gz"
+
+          scp "${SSH_OPTS[@]}" -P "$WP_SSH_PORT" \
+            backend-plugin/ts-mobile-bridge.zip \
+            "${WP_SSH_USER}@${WP_SSH_HOST}:${REMOTE_ZIP}"
+
+          ssh "${SSH_OPTS[@]}" -p "$WP_SSH_PORT" "${WP_SSH_USER}@${WP_SSH_HOST}" \
+            WP_SITE_PATH="$WP_SITE_PATH" REMOTE_ZIP="$REMOTE_ZIP" REMOTE_BACKUP="$REMOTE_BACKUP" 'bash -s' <<'EOF'
+          set -euo pipefail
+          PLUGIN_DIR="${WP_SITE_PATH%/}/wp-content/plugins/ts-mobile-bridge"
+          PLUGINS_ROOT="${WP_SITE_PATH%/}/wp-content/plugins"
+
+          rollback() {
+            echo "::warning::Plugin activation or health verification failed. Attempting rollback..."
+            if [ -f "$REMOTE_BACKUP" ]; then
+              rm -rf "$PLUGIN_DIR"
+              tar -xzf "$REMOTE_BACKUP" -C "$PLUGINS_ROOT"
+              wp plugin activate ts-mobile-bridge --path="$WP_SITE_PATH" || true
+              echo "::warning::Restored previous ts-mobile-bridge backup from ${REMOTE_BACKUP}."
+            else
+              echo "::warning::No prior backup archive found to restore."
+            fi
+            rm -f "$REMOTE_ZIP"
+          }
+
+          if [ -d "$PLUGIN_DIR" ]; then
+            tar -czf "$REMOTE_BACKUP" -C "$PLUGINS_ROOT" ts-mobile-bridge
+          fi
+
+          if ! wp plugin install "$REMOTE_ZIP" --activate --force --path="$WP_SITE_PATH"; then
+            rollback
+            exit 1
+          fi
+
+          if ! wp plugin is-active ts-mobile-bridge --path="$WP_SITE_PATH"; then
+            rollback
+            exit 1
+          fi
+
+          ACTIVE_VERSION="$(wp eval 'echo defined("TSMB_VERSION") ? TSMB_VERSION : "";' --path="$WP_SITE_PATH" || true)"
+          if [ -z "$ACTIVE_VERSION" ]; then
+            rollback
+            exit 1
+          fi
+
+          rm -f "$REMOTE_ZIP"
+          echo "Activated ts-mobile-bridge version ${ACTIVE_VERSION} successfully."
+          EOF
 
       - name: Setup Node.js 22 for Parity Check
         if: ${{ inputs.run_parity_check == true }}
@@ -86,3 +175,75 @@ jobs:
         run: |
           npm ci
           node scripts/test_layer2_staging_integration.js --base-url "$TARGET_URL" --strict-companion
+
+      - name: Rollback Plugin if Post-Deploy Parity Check Failed
+        if: ${{ failure() && steps.deploy_ssh.outcome == 'success' }}
+        env:
+          WP_SSH_HOST: ${{ secrets.WP_SSH_HOST }}
+          WP_SSH_PORT: ${{ secrets.WP_SSH_PORT || '22' }}
+          WP_SSH_USER: ${{ secrets.WP_SSH_USER }}
+          WP_SSH_PRIVATE_KEY: ${{ secrets.WP_SSH_PRIVATE_KEY }}
+          WP_SSH_KNOWN_HOSTS: ${{ secrets.WP_SSH_KNOWN_HOSTS }}
+          WP_SITE_PATH: ${{ secrets.WP_SITE_PATH }}
+          DEPLOY_RUN_ID: ${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+          trap 'rm -f ~/.ssh/deploy_key ~/.ssh/known_hosts' EXIT
+
+          printf '%s\n' "$WP_SSH_PRIVATE_KEY" > ~/.ssh/deploy_key
+          printf '%s\n' "$WP_SSH_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          chmod 600 ~/.ssh/deploy_key ~/.ssh/known_hosts
+
+          SSH_OPTS=(
+            -i ~/.ssh/deploy_key
+            -o StrictHostKeyChecking=yes
+            -o UserKnownHostsFile=~/.ssh/known_hosts
+            -o IdentitiesOnly=yes
+            -o BatchMode=yes
+          )
+
+          REMOTE_BACKUP="/tmp/ts-mobile-bridge-backup-${DEPLOY_RUN_ID}.tar.gz"
+          ssh "${SSH_OPTS[@]}" -p "$WP_SSH_PORT" "${WP_SSH_USER}@${WP_SSH_HOST}" \
+            WP_SITE_PATH="$WP_SITE_PATH" REMOTE_BACKUP="$REMOTE_BACKUP" 'bash -s' <<'EOF'
+          set -euo pipefail
+          PLUGIN_DIR="${WP_SITE_PATH%/}/wp-content/plugins/ts-mobile-bridge"
+          PLUGINS_ROOT="${WP_SITE_PATH%/}/wp-content/plugins"
+          if [ -f "$REMOTE_BACKUP" ]; then
+            rm -rf "$PLUGIN_DIR"
+            tar -xzf "$REMOTE_BACKUP" -C "$PLUGINS_ROOT"
+            wp plugin activate ts-mobile-bridge --path="$WP_SITE_PATH"
+            rm -f "$REMOTE_BACKUP"
+            echo "::warning::Rolled back ts-mobile-bridge after parity verification failure."
+          else
+            echo "::warning::No backup archive available for rollback."
+          fi
+          EOF
+
+      - name: Clean Up Remote Backup Archive
+        if: ${{ success() && steps.deploy_ssh.outcome == 'success' }}
+        env:
+          WP_SSH_HOST: ${{ secrets.WP_SSH_HOST }}
+          WP_SSH_PORT: ${{ secrets.WP_SSH_PORT || '22' }}
+          WP_SSH_USER: ${{ secrets.WP_SSH_USER }}
+          WP_SSH_PRIVATE_KEY: ${{ secrets.WP_SSH_PRIVATE_KEY }}
+          WP_SSH_KNOWN_HOSTS: ${{ secrets.WP_SSH_KNOWN_HOSTS }}
+          DEPLOY_RUN_ID: ${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+          trap 'rm -f ~/.ssh/deploy_key ~/.ssh/known_hosts' EXIT
+
+          printf '%s\n' "$WP_SSH_PRIVATE_KEY" > ~/.ssh/deploy_key
+          printf '%s\n' "$WP_SSH_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          chmod 600 ~/.ssh/deploy_key ~/.ssh/known_hosts
+
+          ssh -i ~/.ssh/deploy_key \
+            -o StrictHostKeyChecking=yes \
+            -o UserKnownHostsFile=~/.ssh/known_hosts \
+            -o IdentitiesOnly=yes \
+            -o BatchMode=yes \
+            -p "$WP_SSH_PORT" "${WP_SSH_USER}@${WP_SSH_HOST}" \
+            "rm -f /tmp/ts-mobile-bridge-backup-${DEPLOY_RUN_ID}.tar.gz"
