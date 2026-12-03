@@ -31,6 +31,8 @@ export interface BrandSplashScreenProps {
   isLoading?: boolean;
 }
 
+// Metro automatically resolves @1x / @2x / @3x variants (splash-poster.jpg, @2x.jpg, @3x.jpg)
+// per device pixel ratio across Android, iOS, and Web.
 const SPLASH_POSTER_IMAGE = require('../../../assets/splash-poster.jpg');
 
 export const BrandSplashScreen: React.FC<BrandSplashScreenProps> = ({
@@ -185,6 +187,7 @@ export const BrandSplashScreen: React.FC<BrandSplashScreenProps> = ({
           <Animated.Image
             testID="brand-splash-poster"
             source={posterSource}
+            fadeDuration={0}
             onError={() => {
               if (useRemotePoster) {
                 setImageLoadFailed(true);
