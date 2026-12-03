@@ -639,4 +639,93 @@ final class WordPressIntegrationTest extends WP_UnitTestCase
         $this->assertSame(0.0, floatval($byCourse[$course_b]['refunded_revenue']));
         $this->assertSame(1000.0, floatval($byCourse[$course_b]['confirmed_revenue']));
     }
+
+    public function test_learnpress_mixed_order_item_entitlement_with_real_learnpress_order(): void
+    {
+        global $wpdb;
+
+        $student_id = self::factory()->user->create(['role' => 'subscriber']);
+        wp_set_current_user($student_id);
+
+        $paid_course_id = wp_insert_post([
+            'post_type'   => 'lp_course',
+            'post_status' => 'publish',
+            'post_title'  => 'Real LP Paid Course',
+        ]);
+        update_post_meta($paid_course_id, '_lp_price', '1500');
+        update_post_meta($paid_course_id, '_lp_regular_price', '1500');
+
+        $free_course_id = wp_insert_post([
+            'post_type'   => 'lp_course',
+            'post_status' => 'publish',
+            'post_title'  => 'Real LP Free Course',
+        ]);
+        update_post_meta($free_course_id, '_lp_price', '0');
+
+        $discounted_paid_course_id = wp_insert_post([
+            'post_type'   => 'lp_course',
+            'post_status' => 'publish',
+            'post_title'  => 'Real LP 100-Off Course',
+        ]);
+        update_post_meta($discounted_paid_course_id, '_lp_price', '1200');
+        update_post_meta($discounted_paid_course_id, '_lp_regular_price', '1200');
+
+        $lp_order_id = wp_insert_post([
+            'post_type'   => 'lp_order',
+            'post_status' => 'lp-completed',
+            'post_title'  => 'Mixed LP Order Integration Test',
+        ]);
+        $this->assertGreaterThan(0, $lp_order_id);
+        update_post_meta($lp_order_id, '_user_id', (string) $student_id);
+        update_post_meta($lp_order_id, '_order_subtotal', '2700');
+        update_post_meta($lp_order_id, '_order_total', '1500');
+
+        $items_table    = $wpdb->prefix . 'learnpress_order_items';
+        $itemmeta_table = $wpdb->prefix . 'learnpress_order_itemmeta';
+
+        $line_items = [
+            ['course_id' => $paid_course_id, 'name' => 'Real LP Paid Course', 'subtotal' => '1500', 'total' => '1500'],
+            ['course_id' => $free_course_id, 'name' => 'Real LP Free Course', 'subtotal' => '0', 'total' => '0'],
+            ['course_id' => $discounted_paid_course_id, 'name' => 'Real LP 100-Off Course', 'subtotal' => '1200', 'total' => '0'],
+        ];
+
+        foreach ($line_items as $line) {
+            $order_item_id = $this->insertMatchingColumns($items_table, [
+                'order_item_name' => $line['name'],
+                'order_id'        => $lp_order_id,
+                'item_id'         => $line['course_id'],
+                'item_type'       => 'lp_course',
+            ]);
+            $this->assertGreaterThan(0, $order_item_id);
+
+            foreach (
+                [
+                    '_course_id' => (string) $line['course_id'],
+                    '_quantity'  => '1',
+                    '_subtotal'  => $line['subtotal'],
+                    '_total'     => $line['total'],
+                ] as $mk => $mv
+            ) {
+                $this->insertMatchingColumns($itemmeta_table, [
+                    'learnpress_order_item_id' => $order_item_id,
+                    'meta_key'                 => $mk,
+                    'meta_value'               => $mv,
+                ]);
+            }
+        }
+
+        // Confirm real LearnPress LP_Order::get_items() loads the created line items
+        $real_lp_order = learn_press_get_order($lp_order_id);
+        $this->assertNotFalse($real_lp_order);
+        $this->assertNotEmpty($real_lp_order->get_items(), 'Real LP_Order::get_items() should return inserted items.');
+
+        TSMB_Rest_API::reset_request_caches();
+        $res  = rest_do_request(new WP_REST_Request('GET', '/thrivingskill/v1/enrollments'));
+        $data = $res->get_data();
+
+        $this->assertSame(200, $res->get_status());
+        $this->assertContains($paid_course_id, $data['paid_course_ids']);
+        $this->assertNotContains($free_course_id, $data['paid_course_ids']);
+        $this->assertNotContains($discounted_paid_course_id, $data['paid_course_ids']);
+    }
 }

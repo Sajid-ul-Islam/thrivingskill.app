@@ -1887,6 +1887,152 @@ class TSMB_Rest_API
         return $price;
     }
 
+    /**
+     * Normalizes a single LearnPress order item across LP 3.x/4.x array and object shapes.
+     *
+     * @param mixed      $item     Raw entry returned by LP_Order::get_items().
+     * @param int|string $item_key Optional array key (often order_item_id) from LP_Order::get_items().
+     * @return array{course_id:int,paid_amount:?float,order_item_id:int,item_type:string}
+     */
+    private static function extract_lp_order_item_details($item, $item_key = 0): array
+    {
+        $data = [];
+        if (is_array($item)) {
+            $data = $item;
+        } elseif (is_object($item)) {
+            if (method_exists($item, 'get_data')) {
+                $raw_data = $item->get_data();
+                if (is_array($raw_data)) {
+                    $data = $raw_data;
+                }
+            }
+            $data = array_merge(get_object_vars($item), $data);
+            if (method_exists($item, 'get_order_item_id') && !isset($data['order_item_id'])) {
+                $data['order_item_id'] = $item->get_order_item_id();
+            } elseif (method_exists($item, 'get_id') && !isset($data['id'])) {
+                $data['id'] = $item->get_id();
+            }
+            if (method_exists($item, 'get_course_id') && !isset($data['course_id'])) {
+                $data['course_id'] = $item->get_course_id();
+            }
+            if (method_exists($item, 'get_item_id') && !isset($data['item_id'])) {
+                $data['item_id'] = $item->get_item_id();
+            }
+            if (method_exists($item, 'get_item_type') && !isset($data['item_type'])) {
+                $data['item_type'] = $item->get_item_type();
+            }
+            if (method_exists($item, 'get_total') && !isset($data['total'])) {
+                $data['total'] = $item->get_total();
+            }
+            if (method_exists($item, 'get_subtotal') && !isset($data['subtotal'])) {
+                $data['subtotal'] = $item->get_subtotal();
+            }
+            if (method_exists($item, 'get_price') && !isset($data['price'])) {
+                $data['price'] = $item->get_price();
+            }
+        } else {
+            return [
+                'course_id'     => 0,
+                'paid_amount'   => null,
+                'order_item_id' => 0,
+                'item_type'     => '',
+            ];
+        }
+
+        $order_item_id = absint($data['order_item_id'] ?? ($data['id'] ?? 0));
+        if ($order_item_id <= 0 && is_numeric($item_key)) {
+            $order_item_id = absint($item_key);
+        }
+
+        $item_type = sanitize_key((string) ($data['item_type'] ?? ($data['_item_type'] ?? '')));
+
+        $course_id = absint($data['course_id'] ?? ($data['_course_id'] ?? 0));
+        if ($course_id <= 0 && $order_item_id > 0 && function_exists('learn_press_get_order_item_meta')) {
+            $course_id = absint(learn_press_get_order_item_meta($order_item_id, '_course_id', true));
+        }
+        if ($course_id <= 0 && ($item_type === '' || $item_type === 'lp_course')) {
+            $candidate_item_id = absint($data['item_id'] ?? 0);
+            if ($candidate_item_id > 0 && get_post_type($candidate_item_id) === 'lp_course') {
+                $course_id = $candidate_item_id;
+            }
+        }
+        if ($item_type !== '' && $item_type !== 'lp_course' && empty($data['course_id']) && empty($data['_course_id'])) {
+            $course_id = 0;
+        }
+
+        $paid_amount = null;
+        foreach (['total', '_total', 'subtotal', '_subtotal', 'price', '_price'] as $price_key) {
+            if (isset($data[$price_key]) && is_numeric($data[$price_key])) {
+                $paid_amount = floatval($data[$price_key]);
+                break;
+            }
+        }
+        if ($paid_amount === null && $order_item_id > 0 && function_exists('learn_press_get_order_item_meta')) {
+            foreach (['_total', '_subtotal'] as $meta_key) {
+                $raw_meta_price = learn_press_get_order_item_meta($order_item_id, $meta_key, true);
+                if ($raw_meta_price !== '' && $raw_meta_price !== null && is_numeric($raw_meta_price)) {
+                    $paid_amount = floatval($raw_meta_price);
+                    break;
+                }
+            }
+        }
+
+        return [
+            'course_id'     => $course_id,
+            'paid_amount'   => $paid_amount,
+            'order_item_id' => $order_item_id,
+            'item_type'     => $item_type,
+        ];
+    }
+
+    /**
+     * Extracts individual paid course IDs from a completed LearnPress order.
+     *
+     * @param int   $lp_order_id LearnPress order post ID.
+     * @param mixed $lp_order    LP_Order instance.
+     * @return int[]
+     */
+    private static function extract_paid_course_ids_from_lp_order(int $lp_order_id, $lp_order): array
+    {
+        if (!$lp_order || !method_exists($lp_order, 'get_items')) {
+            return [];
+        }
+
+        $raw_lp_total = $lp_order_id > 0 ? get_post_meta($lp_order_id, '_order_total', true) : '';
+        if ($raw_lp_total !== '' && $raw_lp_total !== null && is_numeric($raw_lp_total) && floatval($raw_lp_total) <= 0) {
+            return [];
+        }
+        if (($raw_lp_total === '' || $raw_lp_total === null) && method_exists($lp_order, 'get_total')) {
+            $obj_total = $lp_order->get_total();
+            if ($obj_total !== '' && $obj_total !== null && is_numeric($obj_total) && floatval($obj_total) <= 0) {
+                return [];
+            }
+        }
+
+        $course_ids = [];
+        foreach ((array) $lp_order->get_items() as $item_key => $item) {
+            $details        = self::extract_lp_order_item_details($item, $item_key);
+            $item_course_id = $details['course_id'];
+            if ($item_course_id <= 0) {
+                continue;
+            }
+
+            // Establish paid status per individual line item rather than inferring from order total.
+            if ($details['paid_amount'] !== null && $details['paid_amount'] <= 0) {
+                continue;
+            }
+
+            // Always verify the course itself is not a free course (prevents mixed orders from marking free courses paid).
+            if (self::get_course_catalog_price($item_course_id) <= 0) {
+                continue;
+            }
+
+            $course_ids[$item_course_id] = true;
+        }
+
+        return array_values(array_map('intval', array_keys($course_ids)));
+    }
+
     private static function get_user_paid_course_ids(int $user_id): array
     {
         if ($user_id <= 0) {
@@ -1899,12 +2045,13 @@ class TSMB_Rest_API
 
         $paid_courses = [];
         $batch_size   = 100;
-        $max_pages    = 50;
 
-        // Paginate across ALL completed LearnPress orders for this learner (no 50-order cutoff)
-        // and verify paid entitlement at the individual course / order-item level.
+        // Paginate across ALL completed LearnPress orders for this learner without any arbitrary order cap,
+        // guarding against non-advancing pagination via seen order IDs and verifying paid entitlement per item.
         if (function_exists('learn_press_get_order')) {
-            for ($lp_page = 1; $lp_page <= $max_pages; $lp_page++) {
+            $lp_page        = 1;
+            $seen_lp_orders = [];
+            while (true) {
                 $lp_orders = get_posts([
                     'post_type'              => 'lp_order',
                     'post_status'            => 'lp-completed',
@@ -1929,54 +2076,41 @@ class TSMB_Rest_API
                     break;
                 }
 
+                $new_lp_in_batch = 0;
                 foreach ($lp_orders as $lp_order_id) {
+                    $lp_order_id = absint($lp_order_id);
+                    if ($lp_order_id <= 0 || isset($seen_lp_orders[$lp_order_id])) {
+                        continue;
+                    }
+                    $seen_lp_orders[$lp_order_id] = true;
+                    $new_lp_in_batch++;
+
                     $raw_lp_total = get_post_meta($lp_order_id, '_order_total', true);
-                    if ($raw_lp_total !== '' && $raw_lp_total !== null && floatval($raw_lp_total) <= 0) {
+                    if ($raw_lp_total !== '' && $raw_lp_total !== null && is_numeric($raw_lp_total) && floatval($raw_lp_total) <= 0) {
                         continue;
                     }
                     $lp_order = learn_press_get_order($lp_order_id);
-                    if (!$lp_order || !method_exists($lp_order, 'get_items')) {
+                    if (!$lp_order) {
                         continue;
                     }
-                    foreach ((array) $lp_order->get_items() as $item) {
-                        $item_course_id = is_array($item) ? absint($item['course_id'] ?? 0) : 0;
-                        if ($item_course_id <= 0) {
-                            continue;
-                        }
-
-                        // Establish paid status per individual line item rather than inferring from order total.
-                        $item_paid_amount = null;
-                        if (is_array($item)) {
-                            foreach (['total', 'subtotal', 'price'] as $price_key) {
-                                if (isset($item[$price_key]) && is_numeric($item[$price_key])) {
-                                    $item_paid_amount = floatval($item[$price_key]);
-                                    break;
-                                }
-                            }
-                        }
-                        if ($item_paid_amount !== null && $item_paid_amount <= 0) {
-                            continue;
-                        }
-
-                        // Always verify the course itself is not a free course (prevents mixed orders from marking free courses paid).
-                        if (self::get_course_catalog_price($item_course_id) <= 0) {
-                            continue;
-                        }
-
-                        $paid_courses[$item_course_id] = true;
+                    foreach (self::extract_paid_course_ids_from_lp_order($lp_order_id, $lp_order) as $paid_cid) {
+                        $paid_courses[$paid_cid] = true;
                     }
                 }
 
-                if (count($lp_orders) < $batch_size) {
+                if ($new_lp_in_batch === 0 || count($lp_orders) < $batch_size) {
                     break;
                 }
+                $lp_page++;
             }
         }
 
-        // Paginate across ALL paid WooCommerce orders for this learner (no 50-order cutoff)
-        // and establish paid entitlement per individual non-refunded, non-free line item.
+        // Paginate across ALL paid WooCommerce orders for this learner without any arbitrary order cap,
+        // guarding against non-advancing pagination via seen order IDs and verifying per non-refunded, non-free line item.
         if (function_exists('wc_get_orders')) {
-            for ($wc_page = 1; $wc_page <= $max_pages; $wc_page++) {
+            $wc_page        = 1;
+            $seen_wc_orders = [];
+            while (true) {
                 $wc_orders = wc_get_orders([
                     'customer_id' => $user_id,
                     'status'      => ['completed', 'processing'],
@@ -1989,10 +2123,24 @@ class TSMB_Rest_API
                     break;
                 }
 
+                $new_wc_in_batch = 0;
+                $tracked_by_id   = false;
                 foreach ($wc_orders as $wc_order) {
                     if (!$wc_order || !method_exists($wc_order, 'get_items')) {
                         continue;
                     }
+                    if (method_exists($wc_order, 'get_id')) {
+                        $wc_order_id = absint($wc_order->get_id());
+                        if ($wc_order_id > 0) {
+                            $tracked_by_id = true;
+                            if (isset($seen_wc_orders[$wc_order_id])) {
+                                continue;
+                            }
+                            $seen_wc_orders[$wc_order_id] = true;
+                            $new_wc_in_batch++;
+                        }
+                    }
+
                     $order_status = method_exists($wc_order, 'get_status')
                         ? sanitize_key((string) $wc_order->get_status())
                         : '';
@@ -2070,9 +2218,10 @@ class TSMB_Rest_API
                     }
                 }
 
-                if (count($wc_orders) < $batch_size) {
+                if (($tracked_by_id && $new_wc_in_batch === 0) || count($wc_orders) < $batch_size) {
                     break;
                 }
+                $wc_page++;
             }
         }
 
@@ -2093,6 +2242,10 @@ class TSMB_Rest_API
             return true;
         }
 
+        if (self::get_course_catalog_price($course_id) <= 0) {
+            return false;
+        }
+
         // Fallback single-course LearnPress check in case older LP setups track outside post queries.
         if (function_exists('learn_press_get_user')) {
             $lp_user = learn_press_get_user($user_id);
@@ -2102,12 +2255,23 @@ class TSMB_Rest_API
                 method_exists($lp_user, 'get_course_order') &&
                 $lp_user->has_purchased_course($course_id)
             ) {
-                $lp_order_id = $lp_user->get_course_order($course_id);
-                if ($lp_order_id && function_exists('learn_press_get_order')) {
+                $lp_order_id = absint($lp_user->get_course_order($course_id));
+                if ($lp_order_id > 0 && function_exists('learn_press_get_order')) {
                     $lp_order = learn_press_get_order($lp_order_id);
                     if ($lp_order && method_exists($lp_order, 'has_status') && $lp_order->has_status('completed')) {
-                        self::$user_paid_courses_cache[$user_id][$course_id] = true;
-                        return true;
+                        if (method_exists($lp_order, 'get_items')) {
+                            $paid_in_order = self::extract_paid_course_ids_from_lp_order($lp_order_id, $lp_order);
+                            if (in_array($course_id, $paid_in_order, true)) {
+                                self::$user_paid_courses_cache[$user_id][$course_id] = true;
+                                return true;
+                            }
+                            return false;
+                        }
+                        $raw_lp_total = get_post_meta($lp_order_id, '_order_total', true);
+                        if ($raw_lp_total === '' || $raw_lp_total === null || (is_numeric($raw_lp_total) && floatval($raw_lp_total) > 0)) {
+                            self::$user_paid_courses_cache[$user_id][$course_id] = true;
+                            return true;
+                        }
                     }
                 }
             }

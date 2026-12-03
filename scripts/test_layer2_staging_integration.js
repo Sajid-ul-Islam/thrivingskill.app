@@ -141,7 +141,15 @@ async function runRouteAndHealthChecks() {
         'FAIL',
         `${indexRes.error || tsIndexRes.error || lpIndexRes.error || `HTTP ${blockingStatus}`}${wafHint}`
       );
-      return { discoveredRoutes: [], lpCourses: [], feedCourses: [] };
+      return {
+        discoveredRoutes: [],
+        lpCourses: [],
+        feedCourses: [],
+        discoveryBlockedReason:
+          blockingStatus === 403
+            ? 'REST discovery blocked by HTTP 403 (edge WAF/firewall)'
+            : `REST discovery failed (${indexRes.error || `HTTP ${blockingStatus}`})`,
+      };
     }
     discoveredRoutes = Object.keys(indexRes.json.routes);
     record('Health', 'WP REST Discovery Index', 'PASS', `${discoveredRoutes.length} routes discovered`);
@@ -276,7 +284,12 @@ async function runRouteAndHealthChecks() {
   return { discoveredRoutes, lpCourses, feedCourses };
 }
 
-async function runAuthBoundaryChecks(discoveredRoutes, lpCourses, feedCourses = []) {
+async function runAuthBoundaryChecks(
+  discoveredRoutes,
+  lpCourses,
+  feedCourses = [],
+  discoveryBlockedReason = ''
+) {
   // T1.4.3 Empty Username Differentiation
   const emptyRes = await httpJson('/wp-json/learnpress/v1/token', {
     method: 'POST',
@@ -322,6 +335,9 @@ async function runAuthBoundaryChecks(discoveredRoutes, lpCourses, feedCourses = 
     invalidEmailRes.error || `HTTP ${invalidEmailRes.status} (${invalidEmailCode})`
   );
 
+  const isWpRestAuthReject = (res) =>
+    (res.status === 401 || res.status === 403) && Boolean(res.json && typeof res.json.code === 'string');
+
   // Unauthenticated Push Token Guard (strictly enforced in v1.3.0)
   const pushGuard = await httpJson('/wp-json/thrivingskill/v1/register-push-token', {
     method: 'POST',
@@ -330,8 +346,9 @@ async function runAuthBoundaryChecks(discoveredRoutes, lpCourses, feedCourses = 
   record(
     'Auth Security',
     'Unauthenticated Push Token Guard',
-    pushGuard.status === 401 || pushGuard.status === 403 ? 'PASS' : 'FAIL',
-    pushGuard.error || `HTTP ${pushGuard.status}`
+    isWpRestAuthReject(pushGuard) ? 'PASS' : 'FAIL',
+    pushGuard.error ||
+      `HTTP ${pushGuard.status}${pushGuard.json?.code ? ` (${pushGuard.json.code})` : ' (non-JSON edge/WAF response)'}`
   );
 
   // Unauthenticated WP Profile Guard
@@ -339,8 +356,9 @@ async function runAuthBoundaryChecks(discoveredRoutes, lpCourses, feedCourses = 
   record(
     'Auth Security',
     'Unauthenticated /wp/v2/users/me Guard',
-    meGuard.status === 401 || meGuard.status === 403 ? 'PASS' : 'FAIL',
-    meGuard.error || `HTTP ${meGuard.status}`
+    isWpRestAuthReject(meGuard) ? 'PASS' : 'FAIL',
+    meGuard.error ||
+      `HTTP ${meGuard.status}${meGuard.json?.code ? ` (${meGuard.json.code})` : ' (non-JSON edge/WAF response)'}`
   );
 
   // Unauthenticated Paywall Guard on Paid Lesson (prioritize active /feed paid courses)
@@ -428,7 +446,7 @@ async function runAuthBoundaryChecks(discoveredRoutes, lpCourses, feedCourses = 
         'Auth Security',
         `Unauthenticated ${ep.method} ${labelPath}`,
         STRICT_COMPANION ? 'FAIL' : 'WARN',
-        'route not deployed on Staging'
+        discoveryBlockedReason || 'route not deployed on Staging'
       );
       continue;
     }
@@ -439,8 +457,9 @@ async function runAuthBoundaryChecks(discoveredRoutes, lpCourses, feedCourses = 
     record(
       'Auth Security',
       `Unauthenticated ${ep.method} ${labelPath}`,
-      res.status === 401 || res.status === 403 ? 'PASS' : 'FAIL',
-      res.error || `HTTP ${res.status}`
+      isWpRestAuthReject(res) ? 'PASS' : 'FAIL',
+      res.error ||
+        `HTTP ${res.status}${res.json?.code ? ` (${res.json.code})` : ' (non-JSON edge/WAF response)'}`
     );
   }
 
@@ -990,8 +1009,9 @@ async function main() {
     process.exit(1);
   }
 
-  const { discoveredRoutes, lpCourses, feedCourses } = await runRouteAndHealthChecks();
-  await runAuthBoundaryChecks(discoveredRoutes, lpCourses, feedCourses);
+  const { discoveredRoutes, lpCourses, feedCourses, discoveryBlockedReason = '' } =
+    await runRouteAndHealthChecks();
+  await runAuthBoundaryChecks(discoveredRoutes, lpCourses, feedCourses, discoveryBlockedReason);
   if (RUN_JOURNEY) {
     await runCourseE2EJourney(discoveredRoutes, lpCourses, feedCourses);
   }

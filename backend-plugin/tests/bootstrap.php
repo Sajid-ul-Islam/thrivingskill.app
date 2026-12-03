@@ -190,6 +190,7 @@ final class TSMB_Test_State
     public static int $next_comment_id = 500;
     public static array $enrolled_courses = [];
     public static array $lp_orders = [];
+    public static array $lp_order_item_meta = [];
     public static array $wc_orders = [];
     public static array $wc_order_items = [];
     public static array $lp_order_items = [];
@@ -204,6 +205,7 @@ final class TSMB_Test_State
     public static int $next_user_id = 100;
     public static int $lp_query_count = 0;
     public static int $wc_query_count = 0;
+    public static bool $simulate_stuck_pagination = false;
     public static bool $is_admin = false;
     public static bool $allow_redirect_throw = false;
 
@@ -224,22 +226,24 @@ final class TSMB_Test_State
         self::$comment_meta      = [];
         self::$next_comment_id   = 500;
         self::$enrolled_courses  = [];
-        self::$lp_orders         = [];
-        self::$wc_orders         = [];
-        self::$wc_order_items    = [];
-        self::$lp_order_items    = [];
-        self::$lp_user_items     = [];
-        self::$lp_section_items  = [];
-        self::$tables            = [];
-        self::$sent_emails       = [];
-        self::$sent_sms          = [];
-        self::$auth_cookies      = [];
-        self::$redirects         = [];
-        self::$current_user_id   = 0;
-        self::$next_user_id      = 100;
-        self::$lp_query_count    = 0;
-        self::$wc_query_count    = 0;
-        self::$is_admin          = false;
+        self::$lp_orders          = [];
+        self::$lp_order_item_meta = [];
+        self::$wc_orders          = [];
+        self::$wc_order_items     = [];
+        self::$lp_order_items     = [];
+        self::$lp_user_items      = [];
+        self::$lp_section_items   = [];
+        self::$tables             = [];
+        self::$sent_emails        = [];
+        self::$sent_sms           = [];
+        self::$auth_cookies       = [];
+        self::$redirects          = [];
+        self::$current_user_id    = 0;
+        self::$next_user_id       = 100;
+        self::$lp_query_count     = 0;
+        self::$wc_query_count     = 0;
+        self::$simulate_stuck_pagination = false;
+        self::$is_admin           = false;
         $_SERVER                 = ['REMOTE_ADDR' => '198.51.100.10'];
         $_GET                    = [];
         $_POST                   = [];
@@ -275,6 +279,51 @@ final class TSMB_Fake_LP_Order
     }
 }
 
+final class TSMB_Fake_LP_Order_Item
+{
+    private array $data;
+
+    public function __construct(array $data)
+    {
+        $this->data = $data;
+    }
+
+    public function get_id(): int
+    {
+        return intval($this->data['id'] ?? 0);
+    }
+
+    public function get_course_id(): int
+    {
+        return intval($this->data['course_id'] ?? 0);
+    }
+
+    public function get_item_id(): int
+    {
+        return intval($this->data['item_id'] ?? 0);
+    }
+
+    public function get_item_type(): string
+    {
+        return (string) ($this->data['item_type'] ?? '');
+    }
+
+    public function get_total()
+    {
+        return $this->data['total'] ?? null;
+    }
+
+    public function get_subtotal()
+    {
+        return $this->data['subtotal'] ?? null;
+    }
+
+    public function get_data(): array
+    {
+        return $this->data;
+    }
+}
+
 final class TSMB_Fake_WC_Item
 {
     private int $product_id;
@@ -292,15 +341,22 @@ final class TSMB_Fake_WC_Item
 
 final class TSMB_Fake_WC_Order
 {
+    private int $id;
     private int $customer_id;
     private string $status;
     private array $items;
 
-    public function __construct(int $customer_id, string $status, array $product_ids)
+    public function __construct(int $customer_id, string $status, array $product_ids, int $id = 0)
     {
+        $this->id          = $id;
         $this->customer_id = $customer_id;
         $this->status      = $status;
         $this->items       = array_map(static fn($pid) => new TSMB_Fake_WC_Item($pid), $product_ids);
+    }
+
+    public function get_id(): int
+    {
+        return $this->id;
     }
 
     public function get_customer_id(): int
@@ -1192,7 +1248,7 @@ function get_posts($args = []): array
             }
         }
         $per_page = intval($args['posts_per_page'] ?? 0);
-        $paged    = max(1, intval($args['paged'] ?? 1));
+        $paged    = TSMB_Test_State::$simulate_stuck_pagination ? 1 : max(1, intval($args['paged'] ?? 1));
         if ($per_page > 0) {
             $ids = array_slice($ids, ($paged - 1) * $per_page, $per_page);
         }
@@ -1207,22 +1263,36 @@ function learn_press_get_order($order_id)
     return $entry ? new TSMB_Fake_LP_Order($entry['items'], $entry['status'] ?? 'completed') : null;
 }
 
+function learn_press_get_order_item_meta($item_id, $meta_key = '', $single = false)
+{
+    $val = TSMB_Test_State::$lp_order_item_meta[intval($item_id)][(string) $meta_key] ?? '';
+    return $single ? $val : [$val];
+}
+
 function wc_get_orders($args = []): array
 {
     TSMB_Test_State::$wc_query_count++;
-    $uid = intval($args['customer_id'] ?? 0);
-    $out = [];
-    foreach (TSMB_Test_State::$wc_orders as $order) {
-        if ($order['user_id'] === $uid && in_array($order['status'], (array) ($args['status'] ?? []), true)) {
-            $out[] = new TSMB_Fake_WC_Order($uid, $order['status'], $order['product_ids']);
+    $uid      = intval($args['customer_id'] ?? 0);
+    $statuses = (array) ($args['status'] ?? []);
+    $matching = [];
+    foreach (TSMB_Test_State::$wc_orders as $idx => $order) {
+        if ($order['user_id'] === $uid && in_array($order['status'], $statuses, true)) {
+            $matching[] = [
+                'id'          => intval($order['id'] ?? ($idx + 1)),
+                'status'      => $order['status'],
+                'product_ids' => $order['product_ids'],
+            ];
         }
     }
     $limit = intval($args['limit'] ?? 0);
-    $page  = max(1, intval($args['page'] ?? 1));
+    $page  = TSMB_Test_State::$simulate_stuck_pagination ? 1 : max(1, intval($args['page'] ?? 1));
     if ($limit > 0) {
-        $out = array_slice($out, ($page - 1) * $limit, $limit);
+        $matching = array_slice($matching, ($page - 1) * $limit, $limit);
     }
-    return $out;
+    return array_map(
+        static fn($m) => new TSMB_Fake_WC_Order($uid, $m['status'], $m['product_ids'], $m['id']),
+        $matching
+    );
 }
 
 function get_current_user_id(): int { return TSMB_Test_State::$current_user_id; }

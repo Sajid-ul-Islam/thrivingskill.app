@@ -1034,4 +1034,122 @@ final class TsMobileBridgeTest extends TestCase
         $this->assertNotContains(951, $data['paid_course_ids']);
         $this->assertSame(2, TSMB_Test_State::$wc_query_count);
     }
+
+    public function test_learnpress_order_item_compatibility_across_array_object_and_meta_formats(): void
+    {
+        $uid = wp_insert_user(['user_login' => 'lp_compat_user', 'user_email' => 'lpcompat@example.com']);
+        wp_set_current_user($uid);
+
+        // Register courses: paid (#960, #961, #962, #963, #964), free (#965), and non-course package (#966)
+        foreach ([960 => 500, 961 => 700, 962 => 900, 963 => 1200, 964 => 1500, 965 => 0] as $cid => $price) {
+            TSMB_Test_State::$posts[$cid] = (object) ['ID' => $cid, 'post_type' => 'lp_course', 'post_status' => 'publish'];
+            TSMB_Test_State::$post_meta[$cid]['_lp_price'] = $price;
+        }
+        TSMB_Test_State::$posts[966] = (object) ['ID' => 966, 'post_type' => 'lp_package', 'post_status' => 'publish'];
+
+        // Order-item meta fallback for order_item_id 7701
+        TSMB_Test_State::$lp_order_item_meta[7701] = [
+            '_course_id' => 963,
+            '_total'     => '1200.00',
+        ];
+
+        TSMB_Test_State::$post_meta[6001]['_order_total'] = '3300';
+        TSMB_Test_State::$lp_orders[6001] = [
+            'user_id' => $uid,
+            'status'  => 'completed',
+            'items'   => [
+                // 1. LP 4.2+ generic item_id + item_type array with subtotal
+                ['id' => 7700, 'item_id' => 960, 'item_type' => 'lp_course', 'subtotal' => '500.00'],
+                // 2. Underscore meta-key array shape
+                ['_course_id' => 961, '_total' => '700'],
+                // 3. Object-based LP order item exposing getters/get_data()
+                new TSMB_Fake_LP_Order_Item(['id' => 7702, 'course_id' => 962, 'total' => '900']),
+                // 4. Minimal array keyed by order_item_id requiring learn_press_get_order_item_meta() fallback
+                7701 => ['name' => 'Meta-backed Course'],
+                // 5. 100%-discounted paid course (total=0 despite subtotal=1500) -> MUST NOT grant paid entitlement
+                ['course_id' => 964, 'subtotal' => '1500', 'total' => '0'],
+                // 6. Free course inside mixed order -> MUST NOT grant paid entitlement
+                ['item_id' => 965, 'item_type' => 'lp_course', 'total' => '0'],
+                // 7. Non-course package item -> MUST be ignored
+                ['item_id' => 966, 'item_type' => 'lp_package', 'total' => '999'],
+            ],
+        ];
+
+        $res  = TSMB_Rest_API::get_user_enrollments(new WP_REST_Request([]));
+        $data = $res->get_data();
+
+        $this->assertContains(960, $data['paid_course_ids']);
+        $this->assertContains(961, $data['paid_course_ids']);
+        $this->assertContains(962, $data['paid_course_ids']);
+        $this->assertContains(963, $data['paid_course_ids']);
+        $this->assertNotContains(964, $data['paid_course_ids']);
+        $this->assertNotContains(965, $data['paid_course_ids']);
+        $this->assertNotContains(966, $data['paid_course_ids']);
+    }
+
+    public function test_paid_course_ids_paginates_past_5000_orders_and_stops_on_non_advancing_batches(): void
+    {
+        $uid = wp_insert_user(['user_login' => 'enterprise_buyer', 'user_email' => 'enterprise@example.com']);
+        wp_set_current_user($uid);
+
+        TSMB_Test_State::$posts[970] = (object) ['ID' => 970, 'post_type' => 'lp_course', 'post_status' => 'publish'];
+        TSMB_Test_State::$posts[971] = (object) ['ID' => 971, 'post_type' => 'lp_course', 'post_status' => 'publish'];
+        TSMB_Test_State::$posts[972] = (object) ['ID' => 972, 'post_type' => 'lp_course', 'post_status' => 'publish'];
+        TSMB_Test_State::$post_meta[970]['_lp_price'] = 500;
+        TSMB_Test_State::$post_meta[971]['_lp_price'] = 299;
+        TSMB_Test_State::$post_meta[972]['_lp_price'] = 399;
+
+        // 5,005 LearnPress orders (51 pages of 100): first 5,004 are zero-total orders, #5,005 is paid course #971
+        for ($i = 1; $i <= 5004; $i++) {
+            $oid = 10000 + $i;
+            TSMB_Test_State::$post_meta[$oid]['_order_total'] = '0';
+            TSMB_Test_State::$lp_orders[$oid] = [
+                'user_id' => $uid,
+                'status'  => 'completed',
+                'items'   => [],
+            ];
+        }
+        TSMB_Test_State::$post_meta[15005]['_order_total'] = '299';
+        TSMB_Test_State::$lp_orders[15005] = [
+            'user_id' => $uid,
+            'status'  => 'completed',
+            'items'   => [['course_id' => 971, 'total' => '299']],
+        ];
+
+        // 5,005 WooCommerce orders (51 pages of 100): order #5,005 unlocks paid course #972 past the old 5,000 cap
+        for ($i = 1; $i <= 5004; $i++) {
+            TSMB_Test_State::$wc_orders[] = [
+                'id'          => 20000 + $i,
+                'user_id'     => $uid,
+                'status'      => 'completed',
+                'product_ids' => [970],
+            ];
+        }
+        TSMB_Test_State::$wc_orders[] = [
+            'id'          => 25005,
+            'user_id'     => $uid,
+            'status'      => 'completed',
+            'product_ids' => [972],
+        ];
+
+        $res  = TSMB_Rest_API::get_user_enrollments(new WP_REST_Request([]));
+        $data = $res->get_data();
+
+        $this->assertContains(970, $data['paid_course_ids']);
+        $this->assertContains(971, $data['paid_course_ids']);
+        $this->assertContains(972, $data['paid_course_ids']);
+        $this->assertSame(51, TSMB_Test_State::$lp_query_count);
+        $this->assertSame(51, TSMB_Test_State::$wc_query_count);
+
+        // Non-advancing pagination safety: repeating page-1 IDs must terminate immediately on page 2 without hanging
+        TSMB_Rest_API::reset_request_caches();
+        TSMB_Test_State::$lp_query_count            = 0;
+        TSMB_Test_State::$wc_query_count            = 0;
+        TSMB_Test_State::$simulate_stuck_pagination = true;
+
+        $stuckRes = TSMB_Rest_API::get_user_enrollments(new WP_REST_Request([]));
+        $this->assertSame('success', $stuckRes->get_data()['status']);
+        $this->assertSame(2, TSMB_Test_State::$lp_query_count);
+        $this->assertSame(2, TSMB_Test_State::$wc_query_count);
+    }
 }
