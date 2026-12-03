@@ -15,6 +15,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { StatusBar } from 'expo-status-bar';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '../../context/ThemeContext';
+import { useAuth } from '../../context/AuthContext';
 import { Course } from '../../types';
 import { Env } from '../../config/env';
 import {
@@ -58,6 +59,7 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
   onSuccess,
 }) => {
   const { colors, isDark } = useTheme();
+  const { user } = useAuth();
   const insets = useSafeAreaInsets();
   const { isTablet } = useResponsive();
 
@@ -200,6 +202,7 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
             )}
 
             <WebView
+              key={`checkout-wv-${user?.id || 'guest'}`}
               ref={p.webViewRef}
               source={{ uri: p.checkoutWebUrl }}
               allowFileAccess={false}
@@ -233,7 +236,9 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
               style={styles.drawerWebView}
               domStorageEnabled
               javaScriptEnabled
-              sharedCookiesEnabled
+              incognito={true}
+              sharedCookiesEnabled={false}
+              cacheEnabled={false}
               thirdPartyCookiesEnabled
               allowsBackForwardNavigationGestures
               originWhitelist={getCheckoutOriginWhitelist(Env.SITE_URL)}

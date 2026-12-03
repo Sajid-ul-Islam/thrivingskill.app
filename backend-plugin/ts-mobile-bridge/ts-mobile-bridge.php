@@ -471,14 +471,21 @@ class TSMB_Security
 
     public static function is_remote_addr_trusted_proxy(string $remote_addr): bool
     {
+        if ($remote_addr === '') {
+            return false;
+        }
         $raw_list = defined('TSMB_TRUSTED_PROXY_IPS')
             ? (string) TSMB_TRUSTED_PROXY_IPS
             : (string) get_option('tsmb_trusted_proxy_ips', '');
         $trimmed = trim($raw_list);
+        // Fail closed: an empty trusted-proxy list never trusts spoofable proxy headers.
         if ($trimmed === '') {
-            return true;
+            return false;
         }
         $allowed_proxies = array_filter(array_map('trim', preg_split('/[\r\n,]+/', $trimmed) ?: []));
+        if (empty($allowed_proxies)) {
+            return false;
+        }
         return in_array($remote_addr, $allowed_proxies, true);
     }
 
@@ -772,6 +779,87 @@ class TSMB_Security
         return $sub;
     }
 
+    public static function is_webview_handoff_blocked_user(int $user_id): bool
+    {
+        if ($user_id <= 0) {
+            return true;
+        }
+        return user_can($user_id, 'manage_options') || user_can($user_id, 'edit_users');
+    }
+
+    /**
+     * Validates a WebView handoff redirect target strictly against allowed storefront paths:
+     * `/checkout`, `/cart`, and `/my-account` (and their sub-paths) on the active site origin.
+     * Returns null when disallowed (e.g., `/wp-admin`, external hosts, or path traversal).
+     */
+    public static function resolve_allowed_handoff_redirect(string $redirect_in): ?string
+    {
+        $trimmed = trim($redirect_in);
+        if ($trimmed === '') {
+            return home_url('/checkout/');
+        }
+
+        if (strpos($trimmed, '\\') !== false || strpos($trimmed, '..') !== false) {
+            return null;
+        }
+
+        $home_origin = home_url('/');
+        if (strpos($trimmed, '/') === 0 && strpos($trimmed, '//') !== 0) {
+            $candidate_url = home_url($trimmed);
+        } else {
+            $candidate_url = wp_validate_redirect($trimmed, '');
+            if ($candidate_url === '') {
+                return null;
+            }
+        }
+
+        $validated_url = wp_validate_redirect($candidate_url, '');
+        if ($validated_url === '') {
+            return null;
+        }
+
+        $home_parts   = parse_url($home_origin);
+        $target_parts = parse_url($validated_url);
+        if (!is_array($home_parts) || !is_array($target_parts)) {
+            return null;
+        }
+
+        $home_host   = strtolower((string) ($home_parts['host'] ?? ''));
+        $target_host = strtolower((string) ($target_parts['host'] ?? ''));
+        if ($home_host === '' || $target_host !== $home_host) {
+            return null;
+        }
+
+        $target_scheme = strtolower((string) ($target_parts['scheme'] ?? ''));
+        if (!in_array($target_scheme, ['https', 'http'], true)) {
+            return null;
+        }
+
+        $home_base_path = rtrim((string) ($home_parts['path'] ?? ''), '/');
+        $raw_path       = (string) ($target_parts['path'] ?? '/');
+        if (strpos($raw_path, '..') !== false || strpos($raw_path, '\\') !== false) {
+            return null;
+        }
+
+        $relative_path = $raw_path;
+        if ($home_base_path !== '' && stripos($relative_path, $home_base_path) === 0) {
+            $relative_path = substr($relative_path, strlen($home_base_path));
+        }
+        $normalized_path = '/' . ltrim(strtolower($relative_path), '/');
+        $normalized_path = rtrim($normalized_path, '/');
+
+        $allowed_prefixes = ['/checkout', '/cart', '/my-account'];
+        $is_allowed       = false;
+        foreach ($allowed_prefixes as $prefix) {
+            if ($normalized_path === $prefix || strpos($normalized_path, $prefix . '/') === 0) {
+                $is_allowed = true;
+                break;
+            }
+        }
+
+        return $is_allowed ? $validated_url : null;
+    }
+
     public static function handle_webview_handoff(): void
     {
         if (is_admin() || !isset($_GET['tsmb_handoff'])) {
@@ -799,7 +887,7 @@ class TSMB_Security
 
         $uid  = intval($record['user_id']);
         $user = get_userdata($uid);
-        if (!$user) {
+        if (!$user || self::is_webview_handoff_blocked_user($uid)) {
             wp_safe_redirect(home_url('/'));
             if (!defined('TSMB_TESTING')) {
                 exit;
@@ -807,13 +895,17 @@ class TSMB_Security
             return;
         }
 
+        $redirect_to = (string) ($record['redirect_to'] ?? '');
+        $target      = self::resolve_allowed_handoff_redirect($redirect_to);
+        if ($target === null) {
+            $target = home_url('/checkout/');
+        }
+
         wp_clear_auth_cookie();
         wp_set_current_user($uid);
         wp_set_auth_cookie($uid, false, is_ssl());
         do_action('wp_login', $user->user_login, $user);
 
-        $redirect_to = (string) ($record['redirect_to'] ?? '/');
-        $target = wp_validate_redirect($redirect_to, home_url('/'));
         wp_safe_redirect($target);
         if (!defined('TSMB_TESTING')) {
             exit;
@@ -1052,6 +1144,14 @@ class TSMB_Rest_API
             return new WP_Error('rest_forbidden', __('Authentication required.', 'ts-mobile-bridge'), ['status' => 401]);
         }
 
+        if (TSMB_Security::is_webview_handoff_blocked_user($user_id)) {
+            return new WP_Error(
+                'tsmb_handoff_forbidden_role',
+                __('WebView login handoff is disabled for administrator accounts.', 'ts-mobile-bridge'),
+                ['status' => 403]
+            );
+        }
+
         $rl = TSMB_Security::consume_rate_limit('wv_handoff', (string) $user_id, 20, 15 * MINUTE_IN_SECONDS);
         if (is_wp_error($rl)) {
             return $rl;
@@ -1072,13 +1172,14 @@ class TSMB_Rest_API
             $redirect_in = '/checkout/';
         }
 
-        // Convert relative path cleanly to active site origin, or validate same-host URL strictly.
-        if (strpos($redirect_in, '/') === 0 && strpos($redirect_in, '//') !== 0) {
-            $candidate_url = home_url($redirect_in);
-        } else {
-            $candidate_url = wp_validate_redirect($redirect_in, home_url('/checkout/'));
+        $safe_redirect = TSMB_Security::resolve_allowed_handoff_redirect($redirect_in);
+        if ($safe_redirect === null) {
+            return new WP_Error(
+                'tsmb_invalid_handoff_redirect',
+                __('WebView handoff redirect is limited to /checkout, /cart, and /my-account.', 'ts-mobile-bridge'),
+                ['status' => 400]
+            );
         }
-        $safe_redirect = wp_validate_redirect($candidate_url, home_url('/checkout/'));
 
         $code          = bin2hex(random_bytes(32));
         $transient_key = 'tsmb_wv_handoff_' . hash('sha256', $code);
@@ -5145,10 +5246,10 @@ class TSMB_Admin
                                     </td>
                                 </tr>
                                 <tr>
-                                    <th scope="row"><label for="trusted_proxy_ips">Allowed Proxy <code>REMOTE_ADDR</code> IPs (Optional)</label></th>
+                                    <th scope="row"><label for="trusted_proxy_ips">Allowed Proxy <code>REMOTE_ADDR</code> IPs (Required if enabled)</label></th>
                                     <td>
                                         <textarea name="trusted_proxy_ips" id="trusted_proxy_ips" rows="2" class="regular-text code" placeholder="127.0.0.1"><?php echo esc_textarea((string) get_option('tsmb_trusted_proxy_ips', '')); ?></textarea>
-                                        <p class="description">Comma/newline separated proxy peer IPs allowed to forward the chosen header.</p>
+                                        <p class="description">Comma/newline separated proxy peer IPs allowed to forward the chosen header. Fails closed (ignores proxy headers) when left empty.</p>
                                     </td>
                                 </tr>
                             </table>

@@ -114,16 +114,14 @@
 - [x] **Compact Playback Toolbar**:
   - Prevented button overflow on small viewports (320px) with compact padding (`paddingHorizontal: 8`, `gap: 8/6`).
 
-### Phase 7: Admin QA Bypass Mode
-- [x] Added `isAdminBypass` state and `toggleAdminBypass()` in `AuthContext.tsx`.
-- [x] Embedded Admin QA Mode toggle switch in `ProfileScreen.tsx`.
-- [x] Added instant bypass logic in `CourseDetailScreen.tsx` and `LessonPlayerScreen.tsx` allowing admin QA to test and inspect all locked lectures without payment gateways.
+### Phase 7: Verified Administrator Access (Legacy QA Bypass Toggle Removed)
+- [x] Removed client-side `isAdminBypass` / `toggleAdminBypass()` QA toggle from `AuthContext.tsx` and `ProfileScreen.tsx`, and purged legacy `@thrivingskill_admin_bypass` / `@ts_auth_admin_bypass` storage keys on startup & logout.
+- [x] Production builds (`__DEV__ === false`) grant course-lock bypass strictly to verified WordPress administrators (`administrator`/`admin` role refreshed from server, independently enforced server-side via `current_user_can('manage_options')`); `DeveloperOptionsModal` is strictly `__DEV__`-gated and returns `null` in production builds.
 - [x] Added Admin badge pills in curriculum playlists.
 
 ### Phase 8: Local Android APK Build & GitHub Release Pipeline
 - [x] Authored standalone PowerShell build script `scripts/build_apk.ps1` for local Gradle/Android compilation.
-- [x] Successfully compiled production Android Release APK (`87,544,985 bytes`).
-- [x] Uploaded and tagged production release on GitHub (`v1.0.0`) with direct APK download.
+- [x] Historical local test APK (`v1.0.0`, debug-key signed) marked as **Pre-release** on GitHub because sideloaded debug-signed builds cannot upgrade directly to Play-signed builds; production distribution uses EAS / Play App Signing keys.
 
 ### Phase 9: Comprehensive UI/UX Layout & Safe Area Hardening
 - [x] Fixed CourseDetailScreen bottom enrollment bar clipping across small viewports (320px–428px).

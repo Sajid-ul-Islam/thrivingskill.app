@@ -1,3 +1,7 @@
+# Security requirements for environment secrets:
+# - Configure required reviewers and `master` branch restriction on the `production` GitHub Environment.
+# - Use a dedicated, restricted SSH deploy key (non-root account or forced command in authorized_keys
+#   scoped solely to WP-CLI plugin deployment under WP_SITE_PATH) alongside pinned WP_SSH_KNOWN_HOSTS.
 name: Deploy WordPress Companion Plugin
 
 on:
@@ -168,13 +172,15 @@ jobs:
           node-version: 22
           cache: 'npm'
 
-      - name: Run Layer 2 Companion Parity Verification
+      - name: Run Layer 2 Companion Parity Verification (Read-Only, No Login Secrets Required)
         if: ${{ inputs.run_parity_check == true }}
         env:
           TARGET_URL: ${{ inputs.environment == 'production' && 'https://thrivingskill.com' || 'https://staging.thrivingskill.com' }}
         run: |
           npm ci
-          node scripts/test_layer2_staging_integration.js --base-url "$TARGET_URL" --strict-companion
+          # Strictly read-only / unauthenticated check (never passes --journey or requires test credentials),
+          # so missing test secrets can never roll back a healthy production plugin deployment.
+          node scripts/test_layer2_staging_integration.js --base-url "$TARGET_URL" --strict-companion --allow-unauthenticated-skip
 
       - name: Rollback Plugin if Post-Deploy Parity Check Failed
         if: ${{ failure() && steps.deploy_ssh.outcome == 'success' }}

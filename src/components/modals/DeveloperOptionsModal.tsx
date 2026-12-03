@@ -120,6 +120,10 @@ export const DeveloperOptionsModal: React.FC<DeveloperOptionsModalProps> = ({
     onClose();
   };
 
+  if (!__DEV__ || !visible) {
+    return null;
+  }
+
   const { width, height } = Dimensions.get('window');
 
   return (

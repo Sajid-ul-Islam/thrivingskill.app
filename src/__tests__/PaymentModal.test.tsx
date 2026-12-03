@@ -392,6 +392,9 @@ describe('PaymentModal (Issue 14 checkout hardening)', () => {
       await waitFor(() => {
         expect(capturedWebViewProps).not.toBeNull();
       });
+      expect(capturedWebViewProps.incognito).toBe(true);
+      expect(capturedWebViewProps.sharedCookiesEnabled).toBe(false);
+      expect(capturedWebViewProps.cacheEnabled).toBe(false);
 
       await act(async () => {
         capturedWebViewProps.onNavigationStateChange({

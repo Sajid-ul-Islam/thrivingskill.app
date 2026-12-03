@@ -178,6 +178,7 @@ final class TSMB_Test_State
     public static array $transients = [];
     public static array $users = [];
     public static array $user_meta = [];
+    public static array $user_caps = [];
     public static array $posts = [];
     public static array $post_meta = [];
     public static array $lesson_courses = [];
@@ -212,6 +213,7 @@ final class TSMB_Test_State
         self::$transients        = [];
         self::$users             = [];
         self::$user_meta         = [];
+        self::$user_caps         = [];
         self::$posts             = [];
         self::$post_meta         = [];
         self::$lesson_courses    = [];
@@ -1230,8 +1232,18 @@ function wp_clear_auth_cookie() { TSMB_Test_State::$auth_cookies = []; }
 function wp_set_auth_cookie($uid, $remember = false, $secure = true) { TSMB_Test_State::$auth_cookies[] = ['uid' => $uid, 'secure' => $secure]; }
 function user_can($uid, $cap): bool
 {
+    $uid = intval($uid);
+    if (!empty(TSMB_Test_State::$user_caps[$uid][$cap])) {
+        return true;
+    }
     $u = get_userdata($uid);
-    return $u && in_array('administrator', (array) $u->roles, true) && $cap === 'manage_options';
+    if (!$u) {
+        return false;
+    }
+    if (in_array('administrator', (array) $u->roles, true)) {
+        return in_array($cap, ['manage_options', 'edit_users'], true);
+    }
+    return false;
 }
 function current_user_can($cap): bool { return user_can(get_current_user_id(), $cap); }
 

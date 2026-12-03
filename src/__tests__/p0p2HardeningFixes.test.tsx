@@ -10,7 +10,15 @@ import { CoursesService } from '../services/api/coursesService';
 import { HttpClient } from '../services/api/httpClient';
 import { CacheManager } from '../services/cache/cacheManager';
 import { sanitizeSentryEvent } from '../services/telemetry/telemetrySanitizer';
+import { DeveloperOptionsModal } from '../components/modals/DeveloperOptionsModal';
 import { Course } from '../types';
+
+jest.mock('react-native-safe-area-context', () => ({
+  useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
+}));
+
+jest.mock('@expo/vector-icons/Ionicons', () => () => null);
+jest.mock('../utils/haptics', () => ({ triggerHaptic: jest.fn() }));
 
 let mockAuthState = {
   user: { id: 101, username: 'learner101', email: 'learner101@example.com' },
@@ -425,5 +433,20 @@ describe('P0–P2 hardening fixes', () => {
     expect(ctx.userProgress.c1?.isCompleted).toBe(false);
     expect(ctx.userProgress.c1?.completedLessonIds).toEqual([]);
     expect(ctx.isCertificateUnlocked('c1')).toBe(false);
+  });
+
+  it('DeveloperOptionsModal is completely absent in production builds (__DEV__ === false)', async () => {
+    const prevDev = (globalThis as any).__DEV__;
+    (globalThis as any).__DEV__ = false;
+    try {
+      const screen = await render(
+        <DeveloperOptionsModal visible={true} onClose={jest.fn()} onDirectBypass={jest.fn()} />
+      );
+      expect(screen.queryByText('Developer Options')).toBeNull();
+      expect(screen.queryByText('Bypass Splash to Main App')).toBeNull();
+      await screen.unmount();
+    } finally {
+      (globalThis as any).__DEV__ = prevDev;
+    }
   });
 });

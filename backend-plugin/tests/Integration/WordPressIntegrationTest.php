@@ -232,6 +232,18 @@ final class WordPressIntegrationTest extends WP_UnitTestCase
         // 4. Administrator can access draft lesson (200)
         wp_set_current_user($admin_id);
         $this->assertSame(200, rest_do_request(new WP_REST_Request('GET', '/thrivingskill/v1/lessons/' . $draft_lesson_id))->get_status());
+
+        // 5. WebView handoff refuses administrators (403) and blocks /wp-admin redirects for learners (400)
+        $adminHandoffReq = new WP_REST_Request('POST', '/thrivingskill/v1/auth/webview-handoff');
+        $adminHandoffReq->set_header('Content-Type', 'application/json');
+        $adminHandoffReq->set_body(wp_json_encode(['redirect_to' => '/checkout/']));
+        $this->assertSame(403, rest_do_request($adminHandoffReq)->get_status());
+
+        wp_set_current_user($student_id);
+        $badHandoffReq = new WP_REST_Request('POST', '/thrivingskill/v1/auth/webview-handoff');
+        $badHandoffReq->set_header('Content-Type', 'application/json');
+        $badHandoffReq->set_body(wp_json_encode(['redirect_to' => '/wp-admin/']));
+        $this->assertSame(400, rest_do_request($badHandoffReq)->get_status());
     }
 
     public function test_learnpress_paid_enroll_requires_completed_woocommerce_order(): void

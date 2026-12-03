@@ -3,7 +3,7 @@
 **Document**: Technical Stack, Architecture, and Integration Specification  
 **Project**: Thriving Skills Mobile Application (React Native 0.88.1 / Expo SDK 58 / React 19.3 + WordPress/LearnPress)  
 **Date**: 18 September 2026  
-**Target Requirements**: CR-01 (Behavioral Recommendations), CR-02 (Mandatory Reviews), CR-03 (Video Auto-Play), CR-04 (SMS OTP Authentication)  
+**Target Requirements**: CR-01 (Behavioral Recommendations), CR-02 (Mandatory Reviews), CR-03 (Video Auto-Play), CR-04 (Native WordPress / LearnPress JWT Authentication)
 
 ---
 
@@ -18,37 +18,30 @@
  │                               REACT NATIVE MOBILE CLIENT (EXPO)                            │
  │                                                                                             │
  │  ┌─────────────────────────┐  ┌─────────────────────────┐  ┌─────────────────────────────┐  │
- │  │  UserBehaviorContext    │  │  VideoTransitionEngine  │  │  OTP & AuthContext          │  │
- │  │  - Interaction Logging  │  │  - Playhead Monitor     │  │  - 6-Digit Auto-Focus Inputs│  │
- │  │  - On-Device Scoring    │  │  - 5s Countdown Modal   │  │  - Resend Countdown Timer   │  │
- │  │  - "For You" Shelf UI   │  │  - Auto-Advance Hook    │  │  - Token Secure Storage     │  │
+ │  │  Recommendation Engine  │  │  VideoTransitionEngine  │  │  AuthContext (WP/LP JWT)    │  │
+ │  │  - Interaction Logging  │  │  - Playhead Monitor     │  │  - Username/Email + Password│  │
+ │  │  - On-Device Scoring    │  │  - 5s Countdown Modal   │  │  - Email Verification Flow  │  │
+ │  │  - "For You" Shelf UI   │  │  - Auto-Advance Hook    │  │  - SecureStore JWT Storage  │  │
  │  └───────────┬─────────────┘  └───────────┬─────────────┘  └──────────────┬──────────────┘  │
  │              │                            │                               │                 │
  │              ▼                            ▼                               ▼                 │
  │  ┌───────────────────────────────────────────────────────────────────────────────────────┐  │
  │  │                       ReviewGatingInterceptor (CourseDetail & Player)                  │  │
- │  │  - 100% Completion Interception  - Mandatory 1-5★ Selector  - Certificate Hard Lock   │  │
+ │  │  - 100% Completion Interception  - Mandatory 1-5★ Selector  - Server-Verified Certs   │  │
  │  └────────────────────────────────────────┬──────────────────────────────────────────────┘  │
  └───────────────────────────────────────────┼─────────────────────────────────────────────────┘
                                              │ HTTPS REST Calls
                                              ▼
  ┌─────────────────────────────────────────────────────────────────────────────────────────────┐
- │                         WORDPRESS BACKEND ("TSL APP BRIDGE" PLUGIN)                         │
+ │                     WORDPRESS BACKEND ("ts-mobile-bridge" COMPANION PLUGIN)                 │
  │                                                                                             │
  │  ┌───────────────────────────────────┐             ┌─────────────────────────────────────┐  │
- │  │  LearnPress Core & REST APIs      │             │  Custom Bridge Endpoints            │  │
- │  │  - /learnpress/v1/courses         │             │  - POST /tsl/v1/auth/send-otp       │  │
- │  │  - /learnpress/v1/lessons/finish  │             │  - POST /tsl/v1/auth/verify-otp     │  │
- │  │  - /learnpress/v1/reviews         │             │  - POST /tsl/v1/courses/{id}/review │  │
- │  └───────────────────────────────────┘             └──────────────────┬──────────────────┘  │
- └───────────────────────────────────────────────────────────────────────┼─────────────────────┘
-                                                                         │ cURL API
-                                                                         ▼
-                                                      ┌─────────────────────────────────────┐
-                                                      │  BANGLADESHI SMS GATEWAY AGGREGATOR │
-                                                      │  (Greenweb BD / SSL Wireless /      │
-                                                      │   BulkSMS BD)                       │
-                                                      └─────────────────────────────────────┘
+ │  │  LearnPress Core & REST APIs      │             │  Companion Bridge Endpoints         │  │
+ │  │  - /learnpress/v1/token           │             │  - POST /thrivingskill/v1/register  │  │
+ │  │  - /learnpress/v1/courses         │             │  - POST /thrivingskill/v1/verify-*  │  │
+ │  │  - /learnpress/v1/lessons/finish  │             │  - GET  /thrivingskill/v1/enroll*   │  │
+ │  └───────────────────────────────────┘             └─────────────────────────────────────┘  │
+ └─────────────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
 ---
@@ -138,111 +131,43 @@
 
 ---
 
-### Requirement 4: Mobile Number + SMS OTP Authentication (`CR-04`)
+### Requirement 4: Native WordPress / LearnPress JWT Authentication (`CR-04`)
 
-#### A. Complete Mobile Number Authentication Stack
+> **Superseded Notice:** An earlier draft considered phone-only SMS verification. Production and staging strictly follow `https://thrivingskill.com` as the single source of truth: native WordPress username/email + password login, email-verified registration, and standard email password reset (zero SMS gateway dependency and zero demo bypass codes).
+
+#### A. Production Authentication Stack
 ```
 ┌──────────────────────────────────────────────────────────────────────────────────┐
-│                            MOBILE NUMBER OTP STACK                               │
+│                     NATIVE WORDPRESS / LEARNPRESS JWT STACK                      │
 ├───────────────────┬──────────────────────────────────────────────────────────────┤
 │ Layer             │ Technologies & Standards                                     │
 ├───────────────────┼──────────────────────────────────────────────────────────────┤
-│ Client Input      │ React Native TextInput, Phone Input Mask (+880), Auto-Focus  │
+│ Client Input      │ AuthModal.tsx (Username/Email + Password, Email Verification)│
 │ Token Storage     │ expo-secure-store (Encrypted Keychain / Keystore)            │
 │ State Management  │ AuthContext.tsx, LanguageContext.tsx (Bilingual EN/BN)       │
-│ Backend API       │ WordPress REST API (tsl-app-bridge.php)                      │
-│ Crypto & Security │ wp_hash_password / openssl_random_pseudo_bytes (6-Digit OTP) │
-│ OTP Storage       │ WordPress Transients (Redis/Memcached or wp_options)         │
-│ SMS Gateway (BD)  │ Greenweb BD / SSL Wireless / BulkSMS BD (HTTP POST REST API) │
+│ Backend API       │ LearnPress JWT (/learnpress/v1/token) + ts-mobile-bridge     │
+│ Session Security  │ Token revocation (/revoke-token), password-change invalidation│
 └───────────────────┴──────────────────────────────────────────────────────────────┘
 ```
 
-#### B. SMS Gateway Integration Details (Bangladesh Telecommunication)
-To dispatch SMS OTPs across Grameenphone, Robi, Banglalink, and Teletalk networks, Thriving Skills requires integration with an approved Bangladeshi aggregator:
-
-| Provider | Integration Protocol | Delivery Speed | Cost per SMS (Non-Masking) |
-| :--- | :--- | :--- | :--- |
-| **Greenweb BD** | HTTP REST POST (JSON/Query) | 2–5 seconds | ~0.25 to 0.30 BDT |
-| **SSL Wireless** | Enterprise REST XML/JSON API | 1–3 seconds | ~0.35 to 0.40 BDT |
-| **BulkSMS BD** | HTTP API (GET/POST) | 3–6 seconds | ~0.25 to 0.30 BDT |
-
-#### C. Backend API Specification in `tsl-app-bridge.php`
-
-##### 1. Send OTP Endpoint
-- **URL**: `POST /wp-json/tsl/v1/auth/send-otp`
-- **Request Body**:
-  ```json
-  {
-    "phone": "01712000000"
-  }
-  ```
-- **Backend Logic**:
-  1. Validates Bangladeshi phone format: `/^(\+8801|01)[3-9]\d{8}$/`.
-  2. Rate Limiting: Max 3 OTP requests per phone number within a 15-minute sliding window.
-  3. Generates 6-digit numeric OTP (e.g. `491823`).
-  4. Stores hashed OTP in WP Transient with 300-second (5 minutes) TTL:
-     ```php
-     set_transient( 'tsl_otp_' . $sanitized_phone, wp_hash_password($otp), 5 * MINUTE_IN_SECONDS );
-     ```
-  5. Dispatches SMS via cURL to SMS Gateway.
-- **Response**:
-  ```json
-  {
-    "success": true,
-    "message": "OTP has been sent via SMS.",
-    "expires_in": 300,
-    "resend_available_in": 60
-  }
-  ```
-
-##### 2. Verify OTP & Issue Token Endpoint
-- **URL**: `POST /wp-json/tsl/v1/auth/verify-otp`
-- **Request Body**:
-  ```json
-  {
-    "phone": "01712000000",
-    "otp": "491823"
-  }
-  ```
-- **Backend Logic**:
-  1. Checks Transient `tsl_otp_{phone}`. Returns error if expired.
-  2. Validates OTP hash using `wp_check_password($otp, $stored_hash)`.
-  3. Deletes Transient to prevent OTP replay attacks.
-  4. User Lookup:
-     - Query `wp_users` where `user_login = $phone` OR meta key `billing_phone = $phone`.
-     - **If User Exists**: Authenticate user and issue JWT Bearer token.
-     - **If User Is New**: Auto-create user with username `$phone`, email `$phone@thrivingskill.app`, role `subscriber` / `lp_student`, and issue JWT token.
-- **Response**:
-  ```json
-  {
-    "success": true,
-    "token": "eyJhbGciOiJIUzI1NiIsIn...",
-    "user": {
-      "id": 1420,
-      "username": "01712000000",
-      "displayName": "Executive Student",
-      "email": "01712000000@thrivingskill.app",
-      "roles": ["subscriber"]
-    }
-  }
-  ```
+#### B. Active Endpoints (`ts-mobile-bridge` + LearnPress)
+- `POST /wp-json/learnpress/v1/token` — Authenticates username/email + password and issues a JWT Bearer token.
+- `POST /wp-json/thrivingskill/v1/register` — Registers a new learner with username, email, and password (dispatches email verification).
+- `POST /wp-json/thrivingskill/v1/verify-registration` & `POST /wp-json/thrivingskill/v1/resend-registration` — Completes email verification with server-side rate limiting.
+- `POST /wp-json/thrivingskill/v1/auth/reset-password/confirm` — Confirms email password resets and invalidates prior mobile tokens.
+- `POST /wp-json/thrivingskill/v1/revoke-token` — Revokes the current or all device tokens on logout.
 
 ---
 
 ## 3. Security & Anti-Abuse Architecture
 
-1. **SMS Bombing & Financial Draining Prevention**:
-   - Malicious actors repeatedly requesting OTPs can deplete Thriving Skills' SMS gateway account balance.
-   - **Mitigation Stack**:
-     - IP-based rate limiting (max 5 requests per IP per hour).
-     - Phone-based rate limiting (max 3 requests per phone per 15 minutes).
-     - Cooldown timer enforced both on client UI (60-second disable) and server side.
-
-2. **Brute-Force OTP Guessing**:
-   - Max 3 verification attempts allowed per generated OTP. After 3 failed attempts, the OTP transient is deleted immediately.
-
-3. **Cryptographic Storage**:
-   - OTPs are **never stored as plain text** in the database or server logs; they are hashed using `wp_hash_password()`.
+1. **Rate Limiting & Fail-Closed Proxy Trust**:
+   - All auth, registration, and verification routes enforce IP + account rate limits in `TSMB_Security::consume_rate_limit()`.
+   - Proxy IP headers (`CF-Connecting-IP` / `X-Real-IP`) are ignored unless `tsmb_trust_proxy_headers` is enabled **and** `REMOTE_ADDR` matches an explicitly configured `tsmb_trusted_proxy_ips` entry (fail-closed).
+2. **Checkout Handoff & Cookie Isolation**:
+   - Single-use WebView checkout handoff tokens (`/auth/webview-handoff`) are blocked for privileged accounts (`manage_options` / `edit_users`), restricted strictly to `/checkout`, `/cart`, and `/my-account`, and opened in an ephemeral `incognito` WebView (`sharedCookiesEnabled={false}`).
+3. **Token Lifecycle**:
+   - Tokens are stored in `expo-secure-store` (never plain AsyncStorage) and revoked on logout or password change.
 
 ---
 
@@ -253,8 +178,8 @@ To dispatch SMS OTPs across Grameenphone, Robi, Banglalink, and Teletalk network
 | **CR-01: Behavioral Recommendations** | 6–8 Hours | 0 Hours (On-Device Engine) | None |
 | **CR-02: Mandatory Review Gating** | 4–6 Hours | 2 Hours (Review Hook) | None |
 | **CR-03: Continuous Video Auto-Play** | 3–4 Hours | 0 Hours | None |
-| **CR-04: Mobile Number SMS OTP** | 8–10 Hours | 6–8 Hours | BD SMS Gateway Account |
-| **Total Engineering Time** | **21–28 Hours** | **8–10 Hours** | **1 Provider Setup** |
+| **CR-04: Native LearnPress JWT Auth** | 6–8 Hours | 4–6 Hours (`ts-mobile-bridge`) | None (WordPress Native) |
+| **Total Engineering Time** | **19–26 Hours** | **6–8 Hours** | **None** |
 
 ---
 

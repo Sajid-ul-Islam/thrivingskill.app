@@ -199,11 +199,70 @@ final class TsMobileBridgeTest extends TestCase
         $this->assertSame('https://thrivingskill.com/', TSMB_Test_State::$redirects[0]['location']);
     }
 
+    public function test_webview_handoff_blocks_privileged_roles_and_restricts_redirect_paths(): void
+    {
+        // 1. Administrator (manage_options) is refused at handoff creation
+        $adminId = wp_insert_user(['user_login' => 'siteadmin', 'user_email' => 'admin@example.com', 'role' => 'administrator']);
+        wp_set_current_user($adminId);
+        $adminErr = TSMB_Rest_API::create_webview_handoff(new WP_REST_Request([
+            'redirect_to' => '/checkout/',
+        ]));
+        $this->assertInstanceOf(WP_Error::class, $adminErr);
+        $this->assertSame(403, $adminErr->get_error_data()['status']);
+
+        // Defense-in-depth: even if a handoff transient existed for an admin, consumption refuses to set auth cookie
+        $fakeCode = str_repeat('a', 64);
+        set_transient('tsmb_wv_handoff_' . hash('sha256', $fakeCode), [
+            'user_id'     => $adminId,
+            'redirect_to' => 'https://thrivingskill.com/wp-admin/',
+            'created_at'  => time(),
+        ], 120);
+        $_GET['tsmb_handoff'] = $fakeCode;
+        TSMB_Security::handle_webview_handoff();
+        $this->assertCount(0, TSMB_Test_State::$auth_cookies);
+
+        // 2. Non-admin user holding edit_users capability is also refused
+        $managerId = wp_insert_user(['user_login' => 'usermgr', 'user_email' => 'mgr@example.com', 'role' => 'subscriber']);
+        TSMB_Test_State::$user_caps[$managerId]['edit_users'] = true;
+        wp_set_current_user($managerId);
+        $mgrErr = TSMB_Rest_API::create_webview_handoff(new WP_REST_Request([
+            'redirect_to' => '/cart/',
+        ]));
+        $this->assertInstanceOf(WP_Error::class, $mgrErr);
+        $this->assertSame(403, $mgrErr->get_error_data()['status']);
+
+        // 3. Regular learner: /wp-admin, /wp-login.php, traversal, and external redirects are rejected (400)
+        $learnerId = wp_insert_user(['user_login' => 'normlearner', 'user_email' => 'norm@example.com', 'role' => 'subscriber']);
+        wp_set_current_user($learnerId);
+        foreach (['/wp-admin/', '/wp-admin/users.php', '/wp-login.php', '/checkout/../wp-admin/', 'https://evil.example/checkout/'] as $badPath) {
+            $badRes = TSMB_Rest_API::create_webview_handoff(new WP_REST_Request([
+                'redirect_to' => $badPath,
+            ]));
+            $this->assertInstanceOf(WP_Error::class, $badRes, "Disallowed redirect must fail: {$badPath}");
+            $this->assertSame(400, $badRes->get_error_data()['status']);
+        }
+
+        // 4. Regular learner: /checkout, /cart, and /my-account are allowed
+        foreach (['/checkout/?add-to-cart=99', '/cart/', '/my-account/orders/'] as $okPath) {
+            $okRes = TSMB_Rest_API::create_webview_handoff(new WP_REST_Request([
+                'redirect_to' => $okPath,
+            ]));
+            $this->assertInstanceOf(WP_REST_Response::class, $okRes, "Allowed redirect must pass: {$okPath}");
+        }
+    }
+
     public function test_proxy_ip_single_header_and_sanitized_hero_slides(): void
     {
-        // With trust enabled + Cloudflare header selected, leftmost X-Forwarded-For is ignored
+        // Fail-closed: trust_proxy_headers=1 with empty trusted proxy list MUST NOT trust spoofed proxy headers
         update_option('tsmb_trust_proxy_headers', '1');
         update_option('tsmb_trusted_proxy_header', 'HTTP_CF_CONNECTING_IP');
+        update_option('tsmb_trusted_proxy_ips', '');
+        $_SERVER['REMOTE_ADDR']           = '198.51.100.77';
+        $_SERVER['HTTP_CF_CONNECTING_IP'] = '203.0.113.42';
+        $this->assertFalse(TSMB_Security::is_remote_addr_trusted_proxy('198.51.100.77'));
+        $this->assertSame('198.51.100.77', TSMB_Security::get_client_ip());
+
+        // With trust enabled + explicit trusted proxy IP + Cloudflare header, leftmost X-Forwarded-For is ignored
         update_option('tsmb_trusted_proxy_ips', '10.0.0.5');
         $_SERVER['REMOTE_ADDR']          = '10.0.0.5';
         $_SERVER['HTTP_X_FORWARDED_FOR'] = '1.2.3.4, 5.6.7.8';

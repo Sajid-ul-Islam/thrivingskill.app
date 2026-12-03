@@ -256,20 +256,18 @@ We evaluated each of the four client requirements against the official vendor do
                                      ▼
                                [Auto-Advance to Next Lesson]
 
-   4. MOBILE NUMBER OTP
-      [User Enters Phone]  ──> [POST /tsl/v1/auth/send-otp]
-                                     │
-                                     ▼
-                               [SMS Gateway (SSL Wireless / Greenweb)]
-                                     │
-                                     ▼
-                               [SMS Dispatched to Phone]
-                                     │
-                                     ▼
-      [User Enters 6-Digit OTP] ──> [POST /tsl/v1/auth/verify-otp]
-                                     │
-                                     ▼
-                               [JWT Token Issued & Stored]
+   4. NATIVE LEARNPRESS JWT AUTHENTICATION (LIVE SITE PARITY)
+      [Username/Email + Password] ──> [POST /learnpress/v1/token]
+                                              │
+                                              ▼
+                                [WordPress Credential Check]
+                                              │
+                                              ▼
+                                [JWT Token Issued & Stored in SecureStore]
+      [New Learner Sign Up]       ──> [POST /thrivingskill/v1/register]
+                                              │
+                                              ▼
+                                [Email Verification -> Account Activated]
 ```
 
 ---

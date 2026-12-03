@@ -177,6 +177,9 @@ export const AuthModal: React.FC<AuthModalProps> = ({
               originWhitelist={['https://*']}
               allowFileAccess={false}
               allowUniversalAccessFromFileURLs={false}
+              incognito={true}
+              sharedCookiesEnabled={false}
+              cacheEnabled={false}
               onShouldStartLoadWithRequest={(request) => {
                 const url = (request.url || '').toLowerCase();
                 if (url.startsWith('about:blank')) return true;

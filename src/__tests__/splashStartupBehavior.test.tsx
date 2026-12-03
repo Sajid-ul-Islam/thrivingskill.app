@@ -262,5 +262,12 @@ describe('Automated plugin deployment workflow SSH security & rollback (P1)', ()
     expect(yml).toContain('ts-mobile-bridge-backup-');
     expect(yml).toContain('rollback');
     expect(yml).toContain('wp plugin is-active ts-mobile-bridge');
+    // Post-deploy parity check must be read-only (never invoke --journey or require login credentials)
+    const executableYml = yml
+      .split(/\r?\n/)
+      .filter((line: string) => !line.trim().startsWith('#'))
+      .join('\n');
+    expect(executableYml).toContain('--allow-unauthenticated-skip');
+    expect(executableYml).not.toContain('--journey');
   });
 });

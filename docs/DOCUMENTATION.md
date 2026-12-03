@@ -43,7 +43,7 @@ For specialized views into the product, engineering, task roadmap, bug resolutio
     - [Behavior-Based Recommendations](#behavior-based-recommendations)
     - [Mandatory Review & Certificate Gating](#mandatory-review--certificate-gating)
     - [Continuous Video Auto-Play](#continuous-video-auto-play)
-    - [Mobile Phone + SMS OTP Authentication](#mobile-phone--sms-otp-authentication)
+    - [Native WordPress / LearnPress JWT Authentication](#native-wordpress--learnpress-jwt-authentication)
 11. [Production CI/CD, Over-The-Air (OTA) Updates & Hotfixing](#11-production-cicd-over-the-air-ota-updates--hotfixing)
     - [GitHub Actions CI Quality Gate](#github-actions-ci-quality-gate)
     - [EAS Update Hotfix Deployment](#eas-update-hotfix-deployment)
@@ -394,10 +394,10 @@ The recommendation engine in `LearningContext` computes dynamic relevance scores
 - Features a circular animated countdown progress ring, next lesson title preview, an immediate "Play Now" skip button, and a "Cancel" option.
 - Upon 0 seconds, automatically transitions the player to the next sequential module.
 
-### Mobile Phone + SMS OTP Authentication
-- Supports direct login/registration via Bangladeshi phone numbers with the `+880` prefix.
-- Integrated with backend endpoints `/wp-json/tsl/v1/auth/send-otp` and `/wp-json/tsl/v1/auth/verify-otp`.
-- Features an automated 60-second resend cooldown timer and an instant sandbox test button (`123456`) for offline demonstrations and client testing.
+### Native WordPress / LearnPress JWT Authentication
+- Aligned strictly with the live website (`https://thrivingskill.com`): learners sign in using their existing WordPress username or email and password via `POST /wp-json/learnpress/v1/token`.
+- Registration uses `POST /wp-json/thrivingskill/v1/register` (username, email, password) with email-verified registration (`verify-registration` / `resend-registration`) and native email password reset (`auth/reset-password/confirm`).
+- Phone-only SMS verification and legacy demo shortcut buttons have been removed and are not present in production or staging builds.
 
 ---
 
