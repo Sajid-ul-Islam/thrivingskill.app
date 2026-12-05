@@ -14,10 +14,8 @@ import { Course, Certificate, LearnPressCourseFilter, UserProgress } from '../..
 import { GamificationBadge } from './ProfilePreferencesSection';
 import { LearnPressStatsGrid } from '../cards/LearnPressStatsGrid';
 import { shape } from '../../theme/shapes';
-import { MIN_TOUCH_TARGET } from '../../theme/typography';
 import { triggerHaptic } from '../../utils/haptics';
 import { getSafeImageSource } from '../../utils/imageUtils';
-import { useFeedback } from '../../context/FeedbackContext';
 
 interface ProfileCourseSummaryProps {
   isAuthenticated: boolean;
@@ -68,7 +66,6 @@ export const ProfileCourseSummary: React.FC<ProfileCourseSummaryProps> = ({
   onSelectCertificate,
   onOpenMandatoryReview,
 }) => {
-  const { showPopup } = useFeedback();
   const [isExpanded, setIsExpanded] = useState(false);
 
   const toggleExpand = () => {
@@ -506,6 +503,19 @@ export const ProfileCourseSummary: React.FC<ProfileCourseSummaryProps> = ({
                           <Ionicons name="ribbon" size={12} color="#FFFFFF" />
                           <Text style={[styles.cardActionBtnText, { color: '#FFFFFF' }]}>
                             {isBangla ? 'সনদপত্র' : 'Certificate'}
+                          </Text>
+                        </TouchableOpacity>
+                      ) : isGraduated && !hasReviewedCourse(course.id) ? (
+                        <TouchableOpacity
+                          style={[styles.cardActionBtn, { backgroundColor: '#E34234' }]}
+                          onPress={() => {
+                            triggerHaptic('selection');
+                            onOpenMandatoryReview(course);
+                          }}
+                        >
+                          <Ionicons name="star" size={11} color="#FFFFFF" />
+                          <Text style={[styles.cardActionBtnText, { color: '#FFFFFF' }]}>
+                            {isBangla ? 'রিভিউ ও সনদ' : 'Review & Unlock'}
                           </Text>
                         </TouchableOpacity>
                       ) : (

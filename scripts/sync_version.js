@@ -355,12 +355,13 @@ function main() {
   }
 
   // 6. Guard against hardcoded app version strings in runtime app code outside src/config/appVersion.ts
+  const hardcodedVersionRe = new RegExp(`v?${target.major}\\.${target.minor}\\.\\d+`);
   for (const rel of walkTsFiles('src')) {
     if (rel === 'src/config/appVersion.ts') continue;
     const text = readText(rel);
     const lines = text.split(/\r?\n/);
     lines.forEach((line, idx) => {
-      if (/v?1\.4\.\d+/.test(line) && !line.trim().startsWith('//') && !line.trim().startsWith('*')) {
+      if (hardcodedVersionRe.test(line) && !line.trim().startsWith('//') && !line.trim().startsWith('*')) {
         issues.push(`${rel}:${idx + 1}: hardcoded version literal found ("${line.trim()}") — use APP_VERSION from src/config/appVersion`);
       }
     });

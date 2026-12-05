@@ -1,21 +1,11 @@
 import React from 'react';
-import {
-  View,
-  Text,
-  StyleSheet,
-  ScrollView,
-  TouchableOpacity,
-  Switch,
-  Alert,
-  Linking,
-} from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity, Switch, Alert, Linking } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { shape } from '../../theme/shapes';
 import { triggerHaptic } from '../../utils/haptics';
 import { Env } from '../../config/env';
 import { AboutTabKey } from '../modals/AboutTSLModal';
 import { LegalTabKey } from '../modals/LegalPolicyModal';
-import { MessengerIcon } from '../common/MessengerIcon';
 import { useFeedback } from '../../context/FeedbackContext';
 import { ProfileSupportHub } from './ProfileSupportHub';
 

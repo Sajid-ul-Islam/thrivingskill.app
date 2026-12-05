@@ -87,12 +87,10 @@ check('Action reversal (Undo) is supported for note deletion, bookmarks, worksho
   const learning = read('src/context/LearningContext.tsx');
   assert(learning.includes('restoreNote'), 'LearningContext missing restoreNote');
   assert(learning.includes('toggleWorkshopRsvp'), 'LearningContext missing toggleWorkshopRsvp');
-  const notes = read('src/components/modals/NotesModal.tsx');
-  assert(notes.includes("actionLabel: 'Undo'") && notes.includes('restoreNote'), 'NotesModal missing Undo toast');
+  const lesson = read('src/screens/LessonPlayerScreen.tsx');
+  assert(lesson.includes("actionLabel: 'Undo'") && lesson.includes('restoreNote'), 'LessonPlayerScreen missing Undo toast for notes and offline removal');
   const wsCard = read('src/components/cards/LiveWorkshopCard.tsx');
   assert(wsCard.includes("actionLabel: 'Undo'"), 'LiveWorkshopCard missing Undo toast');
-  const lesson = read('src/screens/LessonPlayerScreen.tsx');
-  assert(lesson.includes("actionLabel: 'Undo'"), 'LessonPlayerScreen missing Undo toast for offline removal');
 });
 
 // 5 & 8. Visual Hierarchy & Typography (H1-H6 + System Native Stack)

@@ -4,7 +4,7 @@ import { SecureStorageService } from './secureStorage';
 
 const STORAGE_CLEANUP_VERSION = '@ts_storage_sanitized_v2';
 const DEFAULT_PREFS_VERSION = '@ts_default_prefs_v1';
-const AUTH_USER_KEY = '@thriving_skill_user';
+const AUTH_USER_KEYS = ['@thrivingskill_auth_user', '@thriving_skill_user'];
 const QNA_PREFIX = '@thriving_skill_qna_';
 
 /**
@@ -62,22 +62,24 @@ export class StorageSanitizer {
    */
   private static async sanitizeUserAvatar(): Promise<void> {
     try {
-      const rawUser = await AsyncStorage.getItem(AUTH_USER_KEY);
-      if (!rawUser) return;
+      for (const storageKey of AUTH_USER_KEYS) {
+        const rawUser = await AsyncStorage.getItem(storageKey);
+        if (!rawUser) continue;
 
-      const user = JSON.parse(rawUser);
-      if (user && typeof user === 'object') {
-        const avatarStr = typeof user.avatar === 'string' ? user.avatar : '';
-        const isMockAvatar =
-          avatarStr.includes('unsplash.com') ||
-          avatarStr.includes('randomuser.me') ||
-          avatarStr.includes('i.pravatar.cc') ||
-          avatarStr.includes('mock');
+        const user = JSON.parse(rawUser);
+        if (user && typeof user === 'object') {
+          const avatarStr = typeof user.avatar === 'string' ? user.avatar : '';
+          const isMockAvatar =
+            avatarStr.includes('unsplash.com') ||
+            avatarStr.includes('randomuser.me') ||
+            avatarStr.includes('i.pravatar.cc') ||
+            avatarStr.includes('mock');
 
-        if (isMockAvatar) {
-          user.avatar = '';
-          await AsyncStorage.setItem(AUTH_USER_KEY, JSON.stringify(user));
-          console.log('[StorageSanitizer] Purged legacy mock avatar from local user profile.');
+          if (isMockAvatar) {
+            user.avatar = '';
+            await AsyncStorage.setItem(storageKey, JSON.stringify(user));
+            console.log('[StorageSanitizer] Purged legacy mock avatar from local user profile.');
+          }
         }
       }
     } catch {}

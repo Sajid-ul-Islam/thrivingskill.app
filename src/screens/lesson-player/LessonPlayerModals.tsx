@@ -1,9 +1,7 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import { Alert } from 'react-native';
 import {
-  QuizModal,
   QuizPlayerModal,
-  NotesModal,
   CertificateModal,
   MandatoryReviewModal,
   PaymentModal,
@@ -28,10 +26,8 @@ interface LessonPlayerModalsProps {
   isPiPActive: boolean;
   qualityModalVisible: boolean;
   streamQuality: string;
-  quizModalVisible: boolean;
   quizPlayerVisible: boolean;
   selectedQuizLesson: Lesson | null;
-  notesModalVisible: boolean;
   mandatoryReviewVisible: boolean;
   certModalVisible: boolean;
   paymentModalVisible: boolean;
@@ -43,17 +39,14 @@ interface LessonPlayerModalsProps {
   setIsPiPActive: (v: boolean) => void;
   setQualityModalVisible: (v: boolean) => void;
   setStreamQuality: (q: string) => void;
-  setQuizModalVisible: (v: boolean) => void;
   setQuizPlayerVisible: (v: boolean) => void;
   setSelectedQuizLesson: (l: Lesson | null) => void;
-  setNotesModalVisible: (v: boolean) => void;
   setMandatoryReviewVisible: (v: boolean) => void;
   setCertModalVisible: (v: boolean) => void;
   setPaymentModalVisible: (v: boolean) => void;
   setIsFlashcardsVisible: (v: boolean) => void;
   onAddNote: (courseId: string, lessonId: string, text: string, ts?: string) => void;
   onMarkLessonCompleted: (courseId: string, lessonId: string) => void;
-  onSeekTo: (sec: number) => void;
   onTogglePlay: () => void;
   onSubmitReview: (rating: number, feedback: string) => Promise<void> | void;
   showToast: (opts: any) => void;
@@ -71,10 +64,8 @@ export const LessonPlayerModals: React.FC<LessonPlayerModalsProps> = ({
   isPiPActive,
   qualityModalVisible,
   streamQuality,
-  quizModalVisible,
   quizPlayerVisible,
   selectedQuizLesson,
-  notesModalVisible,
   mandatoryReviewVisible,
   certModalVisible,
   paymentModalVisible,
@@ -86,29 +77,30 @@ export const LessonPlayerModals: React.FC<LessonPlayerModalsProps> = ({
   setIsPiPActive,
   setQualityModalVisible,
   setStreamQuality,
-  setQuizModalVisible,
   setQuizPlayerVisible,
   setSelectedQuizLesson,
-  setNotesModalVisible,
   setMandatoryReviewVisible,
   setCertModalVisible,
   setPaymentModalVisible,
   setIsFlashcardsVisible,
   onAddNote,
   onMarkLessonCompleted,
-  onSeekTo,
   onTogglePlay,
   onSubmitReview,
   showToast,
 }) => {
   const activeQuizSource = selectedQuizLesson?.quiz || currentLesson.quiz;
-  const quizQuestions = activeQuizSource?.map((q) => ({
-    id: q.id,
-    question: q.question,
-    options: q.options,
-    correctIndex: q.correctAnswerIndex,
-    explanation: q.explanation,
-  }));
+  const quizQuestions = useMemo(
+    () =>
+      activeQuizSource?.map((q) => ({
+        id: q.id,
+        question: q.question,
+        options: q.options,
+        correctIndex: q.correctAnswerIndex,
+        explanation: q.explanation,
+      })),
+    [activeQuizSource]
+  );
 
   return (
     <>
@@ -123,23 +115,25 @@ export const LessonPlayerModals: React.FC<LessonPlayerModalsProps> = ({
         onClose={() => setIsQuickNoteOpen(false)}
       />
 
-      <LessonAiTutorModal
-        visible={aiTutorVisible}
-        course={course}
-        currentLesson={currentLesson}
-        context={{
-          courseId: course.id,
-          courseTitle: course.title,
-          courseCategory: course.category,
-          moduleTitle: moduleTitle || '',
-          lessonId: displayLesson.id,
-          lessonTitle: displayLesson.title,
-          lessonSummary: displayLesson.summary,
-          instructorName: course.instructor.name,
-          currentTimestamp: formatSeconds(currentPositionSeconds),
-        }}
-        onClose={() => setAiTutorVisible(false)}
-      />
+      {aiTutorVisible && (
+        <LessonAiTutorModal
+          visible={aiTutorVisible}
+          course={course}
+          currentLesson={currentLesson}
+          context={{
+            courseId: course.id,
+            courseTitle: course.title,
+            courseCategory: course.category,
+            moduleTitle: moduleTitle || '',
+            lessonId: displayLesson.id,
+            lessonTitle: displayLesson.title,
+            lessonSummary: displayLesson.summary,
+            instructorName: course.instructor.name,
+            currentTimestamp: formatSeconds(currentPositionSeconds),
+          }}
+          onClose={() => setAiTutorVisible(false)}
+        />
+      )}
 
       <PiPFloatingPlayer
         visible={isPiPActive}
@@ -151,101 +145,89 @@ export const LessonPlayerModals: React.FC<LessonPlayerModalsProps> = ({
         currentTimeFormatted={formatSeconds(currentPositionSeconds)}
       />
 
-      <DownloadQualityModal
-        visible={qualityModalVisible}
-        currentQuality={streamQuality}
-        lessonTitle={currentLesson.title}
-        onClose={() => setQualityModalVisible(false)}
-        onSelectStreamQuality={(q) => {
-          setStreamQuality(q);
-          showToast({ message: `Streaming quality set to ${q}`, type: 'info' });
-        }}
-      />
-
-      {currentLesson.quiz && (
-        <QuizModal
-          visible={quizModalVisible}
-          questions={currentLesson.quiz}
-          onClose={() => setQuizModalVisible(false)}
-          onPass={() => {
-            onMarkLessonCompleted(course.id, currentLesson.id);
-            Alert.alert('Quiz Passed! 🏆', 'Lesson marked as completed.');
+      {qualityModalVisible && (
+        <DownloadQualityModal
+          visible={qualityModalVisible}
+          currentQuality={streamQuality}
+          lessonTitle={currentLesson.title}
+          onClose={() => setQualityModalVisible(false)}
+          onSelectStreamQuality={(q) => {
+            setStreamQuality(q);
+            showToast({ message: `Streaming quality set to ${q}`, type: 'info' });
           }}
         />
       )}
 
-      <QuizPlayerModal
-        visible={quizPlayerVisible}
-        courseTitle={course.title}
-        courseCategory={course.category}
-        quizId={
-          selectedQuizLesson?.quizId ||
-          selectedQuizLesson?.id ||
-          currentLesson.quizId ||
-          currentLesson.id
-        }
-        questions={quizQuestions}
-        onClose={() => {
-          setQuizPlayerVisible(false);
-          setSelectedQuizLesson(null);
-        }}
-        onPassed={() => {
-          onMarkLessonCompleted(course.id, selectedQuizLesson?.id || currentLesson.id);
-          Alert.alert(
-            isBangla ? 'কুইজ সম্পন্ন! 🏆' : 'Quiz Passed! 🏆',
-            isBangla
-              ? 'অধ্যায় সফলভাবে সম্পন্ন হয়েছে এবং অগ্রগতি সংরক্ষিত হয়েছে।'
-              : 'Chapter completed and progress saved.'
-          );
-        }}
-      />
+      {quizPlayerVisible && (
+        <QuizPlayerModal
+          visible={quizPlayerVisible}
+          courseTitle={course.title}
+          courseCategory={course.category}
+          quizId={
+            selectedQuizLesson?.quizId ||
+            selectedQuizLesson?.id ||
+            currentLesson.quizId ||
+            currentLesson.id
+          }
+          questions={quizQuestions}
+          onClose={() => {
+            setQuizPlayerVisible(false);
+            setSelectedQuizLesson(null);
+          }}
+          onPassed={() => {
+            onMarkLessonCompleted(course.id, selectedQuizLesson?.id || currentLesson.id);
+            Alert.alert(
+              isBangla ? 'কুইজ সম্পন্ন! 🏆' : 'Quiz Passed! 🏆',
+              isBangla
+                ? 'অধ্যায় সফলভাবে সম্পন্ন হয়েছে এবং অগ্রগতি সংরক্ষিত হয়েছে।'
+                : 'Chapter completed and progress saved.'
+            );
+          }}
+        />
+      )}
 
-      <NotesModal
-        visible={notesModalVisible}
-        courseId={course.id}
-        lessonId={currentLesson.id}
-        currentPositionSeconds={currentPositionSeconds}
-        onSeekTo={(sec) => {
-          onSeekTo(sec);
-          setNotesModalVisible(false);
-        }}
-        onClose={() => setNotesModalVisible(false)}
-      />
+      {mandatoryReviewVisible && (
+        <MandatoryReviewModal
+          visible={mandatoryReviewVisible}
+          courseTitle={course.title}
+          instructorName={course.instructor.name}
+          onSubmit={onSubmitReview}
+          onDismissLater={() => setMandatoryReviewVisible(false)}
+        />
+      )}
 
-      <MandatoryReviewModal
-        visible={mandatoryReviewVisible}
-        courseTitle={course.title}
-        instructorName={course.instructor.name}
-        onSubmit={onSubmitReview}
-        onDismissLater={() => setMandatoryReviewVisible(false)}
-      />
+      {certModalVisible && (
+        <CertificateModal
+          visible={certModalVisible}
+          certificate={userCert || null}
+          onClose={() => setCertModalVisible(false)}
+        />
+      )}
 
-      <CertificateModal
-        visible={certModalVisible}
-        certificate={userCert || null}
-        onClose={() => setCertModalVisible(false)}
-      />
+      {paymentModalVisible && (
+        <PaymentModal
+          visible={paymentModalVisible}
+          course={course}
+          onClose={() => setPaymentModalVisible(false)}
+          onSuccess={() => {
+            setPaymentModalVisible(false);
+            Alert.alert(
+              isBangla ? 'ভর্তি সফল হয়েছে! 🎓' : 'Enrollment Successful! 🎓',
+              isBangla
+                ? 'কোর্সের সকল ভিডিও এখন আনলক করা হয়েছে।'
+                : 'All course videos are now unlocked.'
+            );
+          }}
+        />
+      )}
 
-      <PaymentModal
-        visible={paymentModalVisible}
-        course={course}
-        onClose={() => setPaymentModalVisible(false)}
-        onSuccess={() => {
-          setPaymentModalVisible(false);
-          Alert.alert(
-            isBangla ? 'ভর্তি সফল হয়েছে! 🎓' : 'Enrollment Successful! 🎓',
-            isBangla
-              ? 'কোর্সের সকল ভিডিও এখন আনলক করা হয়েছে।'
-              : 'All course videos are now unlocked.'
-          );
-        }}
-      />
-
-      <SpacedRepetitionModal
-        visible={isFlashcardsVisible}
-        onClose={() => setIsFlashcardsVisible(false)}
-        course={course}
-      />
+      {isFlashcardsVisible && (
+        <SpacedRepetitionModal
+          visible={isFlashcardsVisible}
+          onClose={() => setIsFlashcardsVisible(false)}
+          course={course}
+        />
+      )}
     </>
   );
 };

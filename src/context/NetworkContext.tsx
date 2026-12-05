@@ -37,18 +37,11 @@ export const NetworkProvider: React.FC<{ children: React.ReactNode }> = ({ child
   const isMountedRef = useRef<boolean>(true);
   const reachabilityTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const abortControllerRef = useRef<AbortController | null>(null);
+  const fallbackTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const fallbackAbortRef = useRef<AbortController | null>(null);
+  const checkSeqRef = useRef<number>(0);
 
-  const checkReachability = useCallback(async (): Promise<boolean> => {
-    if (Platform.OS === 'web' && typeof navigator !== 'undefined' && !navigator.onLine) {
-      if (isMountedRef.current) {
-        setIsOffline(true);
-        setLastErrorMessage('You appear to be offline.');
-      }
-      return false;
-    }
-
-    if (isMountedRef.current) setIsChecking(true);
-
+  const clearPendingProbes = useCallback(() => {
     if (reachabilityTimerRef.current) {
       clearTimeout(reachabilityTimerRef.current);
       reachabilityTimerRef.current = null;
@@ -57,6 +50,29 @@ export const NetworkProvider: React.FC<{ children: React.ReactNode }> = ({ child
       abortControllerRef.current.abort();
       abortControllerRef.current = null;
     }
+    if (fallbackTimerRef.current) {
+      clearTimeout(fallbackTimerRef.current);
+      fallbackTimerRef.current = null;
+    }
+    if (fallbackAbortRef.current) {
+      fallbackAbortRef.current.abort();
+      fallbackAbortRef.current = null;
+    }
+  }, []);
+
+  const checkReachability = useCallback(async (): Promise<boolean> => {
+    if (Platform.OS === 'web' && typeof navigator !== 'undefined' && !navigator.onLine) {
+      if (isMountedRef.current) {
+        setIsOffline(true);
+        setLastErrorMessage('You appear to be offline.');
+        setIsChecking(false);
+      }
+      return false;
+    }
+
+    const seq = ++checkSeqRef.current;
+    if (isMountedRef.current) setIsChecking(true);
+    clearPendingProbes();
 
     // On web browser, cross-origin ping to WordPress without Access-Control-Allow-Origin triggers CORS failure.
     // Use native window.navigator.onLine to reliably determine internet reachability without false offline banners.
@@ -65,9 +81,13 @@ export const NetworkProvider: React.FC<{ children: React.ReactNode }> = ({ child
         typeof window !== 'undefined' && typeof window.navigator !== 'undefined'
           ? window.navigator.onLine
           : true;
-      if (isMountedRef.current) {
+      if (isMountedRef.current && checkSeqRef.current === seq) {
         setIsOffline(!isOnline);
-        if (isOnline) setLastErrorMessage(null);
+        if (isOnline) {
+          setLastErrorMessage(null);
+          SyncQueueManager.processQueue().catch(() => {});
+        }
+        setIsChecking(false);
       }
       return isOnline;
     }
@@ -98,10 +118,14 @@ export const NetworkProvider: React.FC<{ children: React.ReactNode }> = ({ child
         reachabilityTimerRef.current = null;
       }
 
+      if (checkSeqRef.current !== seq) return false;
       const ok = response.status >= 200 && response.status < 400;
       if (isMountedRef.current) {
         setIsOffline(!ok);
-        if (ok) setLastErrorMessage(null);
+        if (ok) {
+          setLastErrorMessage(null);
+          SyncQueueManager.processQueue().catch(() => {});
+        }
       }
       return ok;
     } catch {
@@ -110,10 +134,16 @@ export const NetworkProvider: React.FC<{ children: React.ReactNode }> = ({ child
         reachabilityTimerRef.current = null;
       }
 
+      // If superseded by a newer check or unmounted, abort fallback pings cleanly
+      if (!isMountedRef.current || checkSeqRef.current !== seq) {
+        return false;
+      }
+
       // 2. Secondary fallback ping to SITE_URL, then alternate fallback server before concluding offline state
       try {
         const fallbackController = new AbortController();
-        const fallbackTimer: ReturnType<typeof setTimeout> = setTimeout(() => {
+        fallbackAbortRef.current = fallbackController;
+        fallbackTimerRef.current = setTimeout(() => {
           try {
             fallbackController.abort();
           } catch {}
@@ -129,7 +159,7 @@ export const NetworkProvider: React.FC<{ children: React.ReactNode }> = ({ child
         } catch {
           // If primary site URL failed, test configured fallback host (never staging in production)
           const fallbackSiteUrl = Env.FALLBACK_SITE_URL;
-          if (fallbackSiteUrl && fallbackSiteUrl !== Env.SITE_URL) {
+          if (checkSeqRef.current === seq && fallbackSiteUrl && fallbackSiteUrl !== Env.SITE_URL) {
             try {
               const altRes = await fetch(fallbackSiteUrl, {
                 method: 'HEAD',
@@ -140,24 +170,33 @@ export const NetworkProvider: React.FC<{ children: React.ReactNode }> = ({ child
           }
         }
 
-        clearTimeout(fallbackTimer);
-        if (isMountedRef.current) {
-          setIsOffline(!fallbackOk);
-          if (fallbackOk) setLastErrorMessage(null);
+        if (fallbackTimerRef.current) {
+          clearTimeout(fallbackTimerRef.current);
+          fallbackTimerRef.current = null;
+        }
+        if (!isMountedRef.current || checkSeqRef.current !== seq) {
+          return false;
+        }
+        setIsOffline(!fallbackOk);
+        if (fallbackOk) {
+          setLastErrorMessage(null);
+          SyncQueueManager.processQueue().catch(() => {});
         }
         return fallbackOk;
       } catch {
         // Both primary API and site root were unreachable
-        if (isMountedRef.current) {
+        if (isMountedRef.current && checkSeqRef.current === seq) {
           setIsOffline(true);
           setLastErrorMessage('Unable to reach Thriving Skills servers.');
         }
         return false;
       }
     } finally {
-      if (isMountedRef.current) setIsChecking(false);
+      if (isMountedRef.current && checkSeqRef.current === seq) {
+        setIsChecking(false);
+      }
     }
-  }, []);
+  }, [clearPendingProbes]);
 
   useEffect(() => {
     isMountedRef.current = true;
@@ -184,17 +223,10 @@ export const NetworkProvider: React.FC<{ children: React.ReactNode }> = ({ child
 
     return () => {
       isMountedRef.current = false;
-      if (reachabilityTimerRef.current) {
-        clearTimeout(reachabilityTimerRef.current);
-        reachabilityTimerRef.current = null;
-      }
-      if (abortControllerRef.current) {
-        abortControllerRef.current.abort();
-        abortControllerRef.current = null;
-      }
+      clearPendingProbes();
       HttpClient.setConnectivityListener(null);
     };
-  }, [checkReachability]);
+  }, [checkReachability, clearPendingProbes]);
 
   // Re-check when browser comes back online or app returns to foreground while offline
   useEffect(() => {
@@ -202,6 +234,7 @@ export const NetworkProvider: React.FC<{ children: React.ReactNode }> = ({ child
       const handleOnline = () => {
         setIsOffline(false);
         setLastErrorMessage(null);
+        SyncQueueManager.processQueue().catch(() => {});
       };
       const handleOffline = () => {
         setIsOffline(true);

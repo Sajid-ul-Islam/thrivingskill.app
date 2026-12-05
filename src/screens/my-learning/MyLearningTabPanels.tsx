@@ -214,7 +214,11 @@ export const EnrolledCoursesGrid: React.FC<EnrolledCoursesGridProps> = ({
                     styles.resumeBtn,
                     { backgroundColor: courseStatus === 'failed' ? '#EF4444' : colors.primary },
                   ]}
-                  onPress={() => onNavigateToLesson(course.id, targetLessonId)}
+                  onPress={() =>
+                    targetLessonId
+                      ? onNavigateToLesson(course.id, targetLessonId)
+                      : onNavigateToCourse(course.id)
+                  }
                   activeScale={0.96}
                   accessibilityRole="button"
                 >

@@ -213,6 +213,10 @@ export function useCoursesCatalogState(onOpenSearch?: () => void) {
 
   const handleClearSearch = useCallback(() => {
     triggerHaptic('light');
+    if (searchDebounceTimerRef.current) {
+      clearTimeout(searchDebounceTimerRef.current);
+      searchDebounceTimerRef.current = null;
+    }
     setLocalSearch('');
     startTransition(() => setSearchQuery(''));
     flatListRef.current?.scrollToOffset({ offset: 0, animated: false });
@@ -254,6 +258,10 @@ export function useCoursesCatalogState(onOpenSearch?: () => void) {
 
   const handleClearAllFilters = useCallback(() => {
     triggerHaptic('light');
+    if (searchDebounceTimerRef.current) {
+      clearTimeout(searchDebounceTimerRef.current);
+      searchDebounceTimerRef.current = null;
+    }
     setLocalSearch('');
     startTransition(() => {
       setSearchQuery('');

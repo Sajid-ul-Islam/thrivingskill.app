@@ -447,12 +447,103 @@ export class AnalyticsService {
       explicitLearnerId !== undefined ? explicitLearnerId : this.getActiveLearnerId();
     const eventsKey = getAnalyticsEventsStorageKey(targetLearnerId);
     const stateKey = getAnalyticsStateStorageKey(targetLearnerId);
-    const eventsSnapshot = this.events.slice(-MAX_STORED_EVENTS);
-    const stateSnapshot = this.buildStateSnapshot();
+
+    // For outgoing learner flushes during setUser(), capture snapshots synchronously before
+    // clearInMemoryState() runs on the next tick so no buffered events/metrics are lost.
+    const capturedEvents =
+      explicitLearnerId !== undefined ? this.events.slice(-MAX_STORED_EVENTS) : null;
+    const capturedState = explicitLearnerId !== undefined ? this.buildStateSnapshot() : null;
+    const wasHydratedAtFlush = this.hasHydrated;
 
     this.writeChain = this.writeChain
       .then(async () => {
-        if (explicitLearnerId === undefined && epoch !== this.stateEpoch) return;
+        if (explicitLearnerId !== undefined && capturedEvents && capturedState) {
+          let eventsToWrite = capturedEvents;
+          let stateToWrite = capturedState;
+
+          // If the outgoing learner wrote events before hydrating disk history, merge disk first
+          // into the captured snapshot without touching current RAM (which now belongs to the next user).
+          if (!wasHydratedAtFlush) {
+            try {
+              const entries = await AsyncStorage.multiGet([eventsKey, stateKey]);
+              const rawEvents = entries[0]?.[1];
+              const rawState = entries[1]?.[1];
+              if (rawEvents) {
+                const parsedEvents = JSON.parse(rawEvents);
+                if (Array.isArray(parsedEvents)) {
+                  const seen = new Set(eventsToWrite.map((e) => e.id));
+                  const merged = [...eventsToWrite];
+                  for (const evt of parsedEvents) {
+                    if (evt && evt.id && !seen.has(evt.id)) {
+                      seen.add(evt.id);
+                      merged.push(evt);
+                    }
+                  }
+                  merged.sort((a, b) => a.timestamp - b.timestamp);
+                  eventsToWrite = merged.slice(-MAX_STORED_EVENTS);
+                }
+              }
+              if (rawState) {
+                const parsed: Partial<PersistedAnalyticsState> = JSON.parse(rawState);
+                if (parsed && typeof parsed === 'object') {
+                  if (parsed.totals) {
+                    stateToWrite = {
+                      ...stateToWrite,
+                      totals: {
+                        impressions:
+                          stateToWrite.totals.impressions +
+                          (Number(parsed.totals.impressions) || 0),
+                        clicks: stateToWrite.totals.clicks + (Number(parsed.totals.clicks) || 0),
+                        conversions:
+                          stateToWrite.totals.conversions +
+                          (Number(parsed.totals.conversions) || 0),
+                        unattributedConversions:
+                          stateToWrite.totals.unattributedConversions +
+                          (Number(parsed.totals.unattributedConversions) || 0),
+                        duplicateConversions:
+                          stateToWrite.totals.duplicateConversions +
+                          (Number(parsed.totals.duplicateConversions) || 0),
+                      },
+                    };
+                  }
+                  if (parsed.sourceMetrics && typeof parsed.sourceMetrics === 'object') {
+                    const mergedSources: Record<string, RecommendationAggregateBucket> = {
+                      ...stateToWrite.sourceMetrics,
+                    };
+                    for (const [src, b] of Object.entries(parsed.sourceMetrics)) {
+                      const cur = mergedSources[src] || {
+                        impressions: 0,
+                        clicks: 0,
+                        conversions: 0,
+                      };
+                      mergedSources[src] = {
+                        impressions: cur.impressions + (Number(b?.impressions) || 0),
+                        clicks: cur.clicks + (Number(b?.clicks) || 0),
+                        conversions: cur.conversions + (Number(b?.conversions) || 0),
+                      };
+                    }
+                    stateToWrite = { ...stateToWrite, sourceMetrics: mergedSources };
+                  }
+                }
+              }
+            } catch {}
+          }
+
+          await AsyncStorage.multiSet([
+            [eventsKey, JSON.stringify(eventsToWrite)],
+            [stateKey, JSON.stringify(stateToWrite)],
+          ]);
+          return;
+        }
+
+        if (epoch !== this.stateEpoch) return;
+        // Never clobber persisted disk analytics before initial hydration has merged disk history once.
+        if (!this.hasHydrated) {
+          await this.mergePersistedScopeFromDisk(epoch, targetLearnerId, false);
+          if (epoch !== this.stateEpoch) return;
+        }
+        const eventsSnapshot = this.events.slice(-MAX_STORED_EVENTS);
+        const stateSnapshot = this.buildStateSnapshot();
         await AsyncStorage.multiSet([
           [eventsKey, JSON.stringify(eventsSnapshot)],
           [stateKey, JSON.stringify(stateSnapshot)],
@@ -1036,6 +1127,117 @@ export class AnalyticsService {
     };
   }
 
+  private static async mergePersistedScopeFromDisk(
+    epoch: number,
+    targetLearnerId: string | null,
+    replaceInMemoryTotals: boolean
+  ): Promise<void> {
+    const targetScopeKey = getAnalyticsScopeKey(targetLearnerId);
+    const stateKey = getAnalyticsStateStorageKey(targetLearnerId);
+    const eventsKey = getAnalyticsEventsStorageKey(targetLearnerId);
+
+    const entries = await AsyncStorage.multiGet([stateKey, eventsKey]);
+    if (epoch !== this.stateEpoch || targetScopeKey !== this.getActiveScopeKey()) return;
+
+    const rawState = entries[0]?.[1] || null;
+    const rawEvents = entries[1]?.[1] || null;
+    const isRecordAllowedForScope = (recordLearnerId: string | null | undefined): boolean => {
+      const normalized = recordLearnerId ? String(recordLearnerId).trim() || null : null;
+      if (targetLearnerId === null) {
+        return normalized === null;
+      }
+      return normalized === null || normalized === targetLearnerId;
+    };
+
+    if (rawEvents) {
+      try {
+        const parsedEvents = JSON.parse(rawEvents);
+        if (Array.isArray(parsedEvents)) {
+          const seenIds = new Set(this.events.map((e) => e.id));
+          const mergedEvents = [...this.events];
+          for (const evt of parsedEvents) {
+            if (evt && evt.id && !seenIds.has(evt.id) && isRecordAllowedForScope(evt.learnerId)) {
+              seenIds.add(evt.id);
+              mergedEvents.push(evt);
+            }
+          }
+          mergedEvents.sort((a, b) => a.timestamp - b.timestamp);
+          this.events = mergedEvents.slice(-MAX_STORED_EVENTS);
+        }
+      } catch {}
+    }
+
+    if (rawState) {
+      try {
+        const parsed: Partial<PersistedAnalyticsState> = JSON.parse(rawState);
+        if (parsed && typeof parsed === 'object') {
+          if (replaceInMemoryTotals) {
+            this.totals = {
+              impressions: 0,
+              clicks: 0,
+              conversions: 0,
+              unattributedConversions: 0,
+              duplicateConversions: 0,
+            };
+            this.sourceMetrics = {};
+            this.positionMetrics = {};
+          }
+          if (parsed.totals) {
+            this.totals.impressions += Number(parsed.totals.impressions) || 0;
+            this.totals.clicks += Number(parsed.totals.clicks) || 0;
+            this.totals.conversions += Number(parsed.totals.conversions) || 0;
+            this.totals.unattributedConversions +=
+              Number(parsed.totals.unattributedConversions) || 0;
+            this.totals.duplicateConversions += Number(parsed.totals.duplicateConversions) || 0;
+          }
+          if (parsed.sourceMetrics && typeof parsed.sourceMetrics === 'object') {
+            for (const [src, b] of Object.entries(parsed.sourceMetrics)) {
+              const target = this.ensureBucket(this.sourceMetrics, src);
+              target.impressions += Number(b?.impressions) || 0;
+              target.clicks += Number(b?.clicks) || 0;
+              target.conversions += Number(b?.conversions) || 0;
+            }
+          }
+          if (parsed.positionMetrics && typeof parsed.positionMetrics === 'object') {
+            for (const [pos, b] of Object.entries(parsed.positionMetrics)) {
+              const target = this.ensureBucket(this.positionMetrics, pos);
+              target.impressions += Number(b?.impressions) || 0;
+              target.clicks += Number(b?.clicks) || 0;
+              target.conversions += Number(b?.conversions) || 0;
+            }
+          }
+          if (Array.isArray(parsed.impressedCardKeys)) {
+            parsed.impressedCardKeys.forEach((k) => {
+              if (typeof k === 'string' && k) this.recordImpressedCardKey(k);
+            });
+          }
+          if (Array.isArray(parsed.convertedCourseKeys)) {
+            parsed.convertedCourseKeys.forEach((k) => {
+              if (typeof k === 'string' && k) this.recordConvertedCourseKey(k);
+            });
+          }
+          if (Array.isArray(parsed.recentCardImpressions)) {
+            const scopedRecent = parsed.recentCardImpressions.filter(
+              (imp) => imp && isRecordAllowedForScope(imp.learnerId)
+            );
+            this.recentCardImpressions = [...scopedRecent, ...this.recentCardImpressions].slice(
+              -MAX_RECENT_IMPRESSIONS
+            );
+          }
+          const scopedClicks = Array.isArray(parsed.pendingClicks)
+            ? parsed.pendingClicks.filter((c) => c && isRecordAllowedForScope(c.learnerId))
+            : [];
+          const scopedAttrs = Array.isArray(parsed.attributions)
+            ? parsed.attributions.filter((a) => a && isRecordAllowedForScope(a.learnerId))
+            : [];
+          this.mergeClicksAndAttributions(scopedClicks, scopedAttrs);
+        }
+      } catch {}
+    }
+
+    this.hasHydrated = true;
+  }
+
   static async hydrate(force: boolean = false): Promise<void> {
     if (this.hasHydrated && !force) return;
     if (this.activeHydratePromise && !force) {
@@ -1045,107 +1247,13 @@ export class AnalyticsService {
     const epoch = this.stateEpoch;
     const targetLearnerId = this.getActiveLearnerId();
     const targetScopeKey = getAnalyticsScopeKey(targetLearnerId);
-    const stateKey = getAnalyticsStateStorageKey(targetLearnerId);
-    const eventsKey = getAnalyticsEventsStorageKey(targetLearnerId);
 
     const run = (async () => {
       try {
         await this.writeChain.catch(() => {});
         if (epoch !== this.stateEpoch || targetScopeKey !== this.getActiveScopeKey()) return;
-        const entries = await AsyncStorage.multiGet([stateKey, eventsKey]);
-        if (epoch !== this.stateEpoch || targetScopeKey !== this.getActiveScopeKey()) return;
-
-        const rawState = entries[0]?.[1] || null;
-        const rawEvents = entries[1]?.[1] || null;
-        const isRecordAllowedForScope = (recordLearnerId: string | null | undefined): boolean => {
-          const normalized = recordLearnerId ? String(recordLearnerId).trim() || null : null;
-          if (targetLearnerId === null) {
-            return normalized === null;
-          }
-          return normalized === null || normalized === targetLearnerId;
-        };
-
-        if (rawEvents) {
-          try {
-            const parsedEvents = JSON.parse(rawEvents);
-            if (Array.isArray(parsedEvents)) {
-              const seenIds = new Set(this.events.map((e) => e.id));
-              const mergedEvents = [...this.events];
-              for (const evt of parsedEvents) {
-                if (
-                  evt &&
-                  evt.id &&
-                  !seenIds.has(evt.id) &&
-                  isRecordAllowedForScope(evt.learnerId)
-                ) {
-                  seenIds.add(evt.id);
-                  mergedEvents.push(evt);
-                }
-              }
-              mergedEvents.sort((a, b) => a.timestamp - b.timestamp);
-              this.events = mergedEvents.slice(-MAX_STORED_EVENTS);
-            }
-          } catch {}
-        }
-
-        if (rawState) {
-          try {
-            const parsed: Partial<PersistedAnalyticsState> = JSON.parse(rawState);
-            if (parsed && typeof parsed === 'object') {
-              if (parsed.totals) {
-                this.totals.impressions += Number(parsed.totals.impressions) || 0;
-                this.totals.clicks += Number(parsed.totals.clicks) || 0;
-                this.totals.conversions += Number(parsed.totals.conversions) || 0;
-                this.totals.unattributedConversions +=
-                  Number(parsed.totals.unattributedConversions) || 0;
-                this.totals.duplicateConversions += Number(parsed.totals.duplicateConversions) || 0;
-              }
-              if (parsed.sourceMetrics && typeof parsed.sourceMetrics === 'object') {
-                for (const [src, b] of Object.entries(parsed.sourceMetrics)) {
-                  const target = this.ensureBucket(this.sourceMetrics, src);
-                  target.impressions += Number(b?.impressions) || 0;
-                  target.clicks += Number(b?.clicks) || 0;
-                  target.conversions += Number(b?.conversions) || 0;
-                }
-              }
-              if (parsed.positionMetrics && typeof parsed.positionMetrics === 'object') {
-                for (const [pos, b] of Object.entries(parsed.positionMetrics)) {
-                  const target = this.ensureBucket(this.positionMetrics, pos);
-                  target.impressions += Number(b?.impressions) || 0;
-                  target.clicks += Number(b?.clicks) || 0;
-                  target.conversions += Number(b?.conversions) || 0;
-                }
-              }
-              if (Array.isArray(parsed.impressedCardKeys)) {
-                parsed.impressedCardKeys.forEach((k) => {
-                  if (typeof k === 'string' && k) this.recordImpressedCardKey(k);
-                });
-              }
-              if (Array.isArray(parsed.convertedCourseKeys)) {
-                parsed.convertedCourseKeys.forEach((k) => {
-                  if (typeof k === 'string' && k) this.recordConvertedCourseKey(k);
-                });
-              }
-              if (Array.isArray(parsed.recentCardImpressions)) {
-                const scopedRecent = parsed.recentCardImpressions.filter(
-                  (imp) => imp && isRecordAllowedForScope(imp.learnerId)
-                );
-                this.recentCardImpressions = [...scopedRecent, ...this.recentCardImpressions].slice(
-                  -MAX_RECENT_IMPRESSIONS
-                );
-              }
-              const scopedClicks = Array.isArray(parsed.pendingClicks)
-                ? parsed.pendingClicks.filter((c) => c && isRecordAllowedForScope(c.learnerId))
-                : [];
-              const scopedAttrs = Array.isArray(parsed.attributions)
-                ? parsed.attributions.filter((a) => a && isRecordAllowedForScope(a.learnerId))
-                : [];
-              this.mergeClicksAndAttributions(scopedClicks, scopedAttrs);
-            }
-          } catch {}
-        }
-
-        this.hasHydrated = true;
+        if (this.hasHydrated && !force) return;
+        await this.mergePersistedScopeFromDisk(epoch, targetLearnerId, this.hasHydrated);
       } catch {}
     })();
 

@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   View,
   Text,
@@ -16,7 +16,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '../../context/ThemeContext';
 import { useSaaS } from '../../context/SaaSContext';
-import { useFeedback } from '../../context/FeedbackContext';
+import { useFeedbackActions } from '../../context/FeedbackContext';
 import { PushNotificationService } from '../../services/notifications/pushNotificationService';
 import { StateView } from '../common';
 import { triggerHaptic } from '../../utils/haptics';
@@ -48,7 +48,7 @@ export const NotificationModal: React.FC<NotificationModalProps> = ({
     syncSiteNotifications,
     isSyncingSite,
   } = useSaaS();
-  const { showToast } = useFeedback();
+  const { showToast } = useFeedbackActions();
   const [filterType, setFilterType] = useState<string>('all');
   const [pushPermStatus, setPushPermStatus] = useState<'granted' | 'denied' | 'undetermined'>(
     'granted'
@@ -81,21 +81,30 @@ export const NotificationModal: React.FC<NotificationModalProps> = ({
           : 'Enable notification permissions in device settings to receive alerts',
         type: result.granted ? 'success' : 'info',
       });
+    } catch {
+      showToast({
+        message: 'Could not update notification permissions right now.',
+        type: 'error',
+      });
     } finally {
       setIsRequestingPerm(false);
     }
   };
 
-  const filtered = notifications.filter((n) => {
-    if (filterType === 'all') return true;
-    if (filterType === 'offers') return n.type === 'offer';
-    if (filterType === 'courses') return n.type === 'course';
-    if (filterType === 'recommendations') return n.type === 'recommendation';
-    if (filterType === 'updates') return n.type === 'update';
-    if (filterType === 'campus')
-      return n.type === 'workshop' || n.type === 'assignment' || n.type === 'certificate';
-    return n.type === filterType;
-  });
+  const filtered = useMemo(
+    () =>
+      notifications.filter((n) => {
+        if (filterType === 'all') return true;
+        if (filterType === 'offers') return n.type === 'offer';
+        if (filterType === 'courses') return n.type === 'course';
+        if (filterType === 'recommendations') return n.type === 'recommendation';
+        if (filterType === 'updates') return n.type === 'update';
+        if (filterType === 'campus')
+          return n.type === 'workshop' || n.type === 'assignment' || n.type === 'certificate';
+        return n.type === filterType;
+      }),
+    [notifications, filterType]
+  );
 
   useEffect(() => {
     if (!visible) return;

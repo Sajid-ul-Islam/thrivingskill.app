@@ -219,7 +219,7 @@ export const LessonPlaylistTab: React.FC<LessonPlaylistTabProps> = ({
                 </View>
               )}
 
-              {(item.lesson.quiz || item.lesson.type === 'quiz') && (
+              {(item.lesson.quiz || item.lesson.type === 'quiz') && itemAccessible && (
                 <TouchableOpacity
                   style={[styles.quizPill, { backgroundColor: colors.secondaryLight }]}
                   onPress={() => onOpenQuiz(item.lesson)}

@@ -169,7 +169,9 @@ export const FloatingCrmWidget: React.FC<FloatingCrmWidgetProps> = React.memo(
           toValue: 0,
           duration: 180,
           useNativeDriver: true,
-        }).start(() => setExpanded(false));
+        }).start(({ finished }) => {
+          if (finished) setExpanded(false);
+        });
       } else {
         setExpanded(true);
         Animated.spring(animValue, {
@@ -188,8 +190,13 @@ export const FloatingCrmWidget: React.FC<FloatingCrmWidgetProps> = React.memo(
         toValue: 0,
         duration: 180,
         useNativeDriver: true,
-      }).start(() => setExpanded(false));
+      }).start(({ finished }) => {
+        if (finished) setExpanded(false);
+      });
     }, [expanded, animValue]);
+
+    const layoutRef = useRef({ screenWidth, screenHeight, insets, expanded, closeMenu });
+    layoutRef.current = { screenWidth, screenHeight, insets, expanded, closeMenu };
 
     const handleWhatsApp = async () => {
       triggerHaptic('medium');
@@ -257,19 +264,27 @@ export const FloatingCrmWidget: React.FC<FloatingCrmWidgetProps> = React.memo(
           setIsDragging(false);
           hasUserMovedRef.current = true;
 
+          const {
+            screenWidth: latestW,
+            screenHeight: latestH,
+            insets: latestInsets,
+            expanded: isExpandedNow,
+            closeMenu: closeMenuNow,
+          } = layoutRef.current;
+
           // Auto-close menu if open while dragging
-          if (expanded) {
-            closeMenu();
+          if (isExpandedNow) {
+            closeMenuNow();
           }
 
           // Snap to nearest edge (left or right)
           const currentCenterX = currentPos.current.x + FAB_SIZE / 2;
-          const isLeft = currentCenterX < screenWidth / 2;
-          const targetX = isLeft ? SNAP_MARGIN : screenWidth - FAB_SIZE - SNAP_MARGIN;
+          const isLeft = currentCenterX < latestW / 2;
+          const targetX = isLeft ? SNAP_MARGIN : latestW - FAB_SIZE - SNAP_MARGIN;
           setSnappedSide(isLeft ? 'left' : 'right');
 
-          const minY = insets.top + 50;
-          const maxY = screenHeight - insets.bottom - 90;
+          const minY = latestInsets.top + 50;
+          const maxY = latestH - latestInsets.bottom - 90;
           const targetY = Math.max(minY, Math.min(maxY, currentPos.current.y));
 
           triggerHaptic('light');

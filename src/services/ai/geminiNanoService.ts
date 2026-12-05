@@ -71,7 +71,7 @@ export class GeminiNanoService {
         };
         this.lastCheckTime = now;
         return this.cachedStatus;
-      } catch (err) {
+      } catch {
         // Fall back gracefully
       }
     }

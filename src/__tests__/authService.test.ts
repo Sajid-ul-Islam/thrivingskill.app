@@ -1,6 +1,4 @@
 import { Platform } from 'react-native';
-
-declare const Buffer: any;
 import {
   AuthService,
   isJwtTokenExpired,

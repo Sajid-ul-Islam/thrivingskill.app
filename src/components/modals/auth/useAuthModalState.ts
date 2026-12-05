@@ -2,10 +2,12 @@ import React, { useState, useRef, useEffect } from 'react';
 import { ScrollView, TextInput, Alert, Keyboard, Linking, Platform } from 'react-native';
 import { useLanguage } from '../../../context/LanguageContext';
 import { useAuth } from '../../../context/AuthContext';
-import { useFeedback } from '../../../context/FeedbackContext';
+import { useFeedbackActions } from '../../../context/FeedbackContext';
 import { triggerHaptic } from '../../../utils/haptics';
 import { AuthService } from '../../../services/api/authService';
 import { AuthMode, generateUsernameFromEmail } from './authHelpers';
+
+let consumedInitialResetUrl: string | null = null;
 
 export function useAuthModalState({
   visible,
@@ -25,7 +27,7 @@ export function useAuthModalState({
   parseResetPasswordUrl: (url: string) => { key: string; login: string } | null;
 }) {
   const { isBangla } = useLanguage();
-  const { showToast } = useFeedback();
+  const { showToast } = useFeedbackActions();
   const {
     login,
     register,
@@ -94,10 +96,12 @@ export function useAuthModalState({
   }, [initialMode, initialResetKey, initialResetLogin, initialInfoMessage, visible]);
 
   useEffect(() => {
-    const handleIncomingUrl = (incomingUrl?: string | null) => {
+    const handleIncomingUrl = (incomingUrl?: string | null, isInitial: boolean = false) => {
       if (!incomingUrl) return;
+      if (isInitial && consumedInitialResetUrl === incomingUrl) return;
       const parsed = parseResetPasswordUrl(incomingUrl);
       if (parsed) {
+        if (isInitial) consumedInitialResetUrl = incomingUrl;
         setResetKey(parsed.key);
         setResetLogin(parsed.login);
         setMode('set_password');
@@ -110,8 +114,10 @@ export function useAuthModalState({
       }
     };
 
-    Linking.getInitialURL().then(handleIncomingUrl);
-    const sub = Linking.addEventListener('url', (e) => handleIncomingUrl(e.url));
+    Linking.getInitialURL()
+      .then((url) => handleIncomingUrl(url, true))
+      .catch(() => {});
+    const sub = Linking.addEventListener('url', (e) => handleIncomingUrl(e.url, false));
     return () => sub.remove();
   }, [parseResetPasswordUrl, setAuthModalVisible]);
 

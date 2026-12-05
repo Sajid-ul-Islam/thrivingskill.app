@@ -137,43 +137,51 @@ export const BlogModal: React.FC<BlogModalProps> = ({
   const [activeArticle, setActiveArticle] = useState<BlogPostItem | null>(null);
 
   // Merge live WordPress posts with curated insights
-  const liveTransformed: BlogPostItem[] = (blogPosts || []).map((p) => ({
-    id: p.id,
-    title: p.title,
-    excerpt:
-      cleanHtml(p.excerpt || '').length > 160
-        ? `${cleanHtml(p.excerpt || '').slice(0, 160)}...`
-        : cleanHtml(p.excerpt || '') || 'Practical insights and frameworks from industry experts.',
-    content: cleanHtml(p.content),
-    category: 'live',
-    categoryLabel: 'WordPress CMS',
-    author: p.authorName || 'Thriving Skills Editorial',
-    authorRole: 'Editorial Team',
-    date: p.date
-      ? new Date(p.date).toLocaleDateString('en-US', {
-          month: 'short',
-          day: 'numeric',
-          year: 'numeric',
-        })
-      : 'Recent',
-    readTime: '3 min read',
-    imageUrl:
-      p.featuredImageUrl ||
-      'https://images.unsplash.com/photo-1516321318423-f06f85e504b3?w=800&auto=format&fit=crop&q=80',
-  }));
+  const allArticles = React.useMemo<BlogPostItem[]>(() => {
+    const liveTransformed: BlogPostItem[] = (blogPosts || []).map((p) => ({
+      id: p.id,
+      title: p.title,
+      excerpt:
+        cleanHtml(p.excerpt || '').length > 160
+          ? `${cleanHtml(p.excerpt || '').slice(0, 160)}...`
+          : cleanHtml(p.excerpt || '') ||
+            'Practical insights and frameworks from industry experts.',
+      content: cleanHtml(p.content),
+      category: 'live',
+      categoryLabel: 'WordPress CMS',
+      author: p.authorName || 'Thriving Skills Editorial',
+      authorRole: 'Editorial Team',
+      date: p.date
+        ? new Date(p.date).toLocaleDateString('en-US', {
+            month: 'short',
+            day: 'numeric',
+            year: 'numeric',
+          })
+        : 'Recent',
+      readTime: '3 min read',
+      imageUrl:
+        p.featuredImageUrl ||
+        'https://images.unsplash.com/photo-1516321318423-f06f85e504b3?w=800&auto=format&fit=crop&q=80',
+    }));
+    return [...CURATED_BLOGS, ...liveTransformed];
+  }, [blogPosts]);
 
-  const allArticles = [...CURATED_BLOGS, ...liveTransformed];
+  const appliedInitialPostIdRef = React.useRef<string | number | null>(null);
 
   useEffect(() => {
-    if (initialPostId && visible) {
+    if (!visible) {
+      appliedInitialPostIdRef.current = null;
+      setActiveArticle(null);
+      return;
+    }
+    if (initialPostId && appliedInitialPostIdRef.current !== initialPostId) {
       const found = allArticles.find((a) => String(a.id) === String(initialPostId));
       if (found) {
+        appliedInitialPostIdRef.current = initialPostId;
         setActiveArticle(found);
       }
-    } else if (!visible) {
-      setActiveArticle(null);
     }
-  }, [initialPostId, visible]);
+  }, [initialPostId, visible, allArticles]);
 
   if (!visible) return null;
 

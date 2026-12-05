@@ -149,7 +149,7 @@ export function transformWpCourse(raw: any): Course {
   );
   const bdtPrice = priceData.bdt > 0 ? priceData.bdt : 0;
   const bdtOrigPrice =
-    origPriceData.bdt > bdtPrice ? origPriceData.bdt : Math.round(bdtPrice * 1.5) || 1200;
+    bdtPrice > 0 ? (origPriceData.bdt > bdtPrice ? origPriceData.bdt : bdtPrice) : 0;
 
   // Image / thumbnail
   let thumbnail = 'https://images.unsplash.com/photo-1516321318423-f06f85e504b3?q=80&w=800';
@@ -191,7 +191,7 @@ export function transformWpCourse(raw: any): Course {
     } else if (
       textToCheck.match(/data|python|power bi|tableau|analytics|sql|machine learning|deep learning/)
     ) {
-      primaryCatSlug = 'data_science';
+      primaryCatSlug = 'data-science';
     } else if (textToCheck.match(/leader|manage|executive|c-suite|supervis/)) {
       primaryCatSlug = 'leadership-management';
     } else if (textToCheck.match(/market|sales|branding|seo|digital marketing|ad |copywriting/)) {
@@ -371,9 +371,9 @@ export function transformWpCourse(raw: any): Course {
           : null,
     enrolledCount:
       typeof raw.count_students === 'number' && raw.count_students > 0 ? raw.count_students : null,
-    price: priceData.usd || 15,
+    price: priceData.usd,
     priceBdt: bdtPrice,
-    originalPrice: origPriceData.usd || 30,
+    originalPrice: origPriceData.usd > priceData.usd ? origPriceData.usd : priceData.usd,
     originalPriceBdt: bdtOrigPrice,
     thumbnail,
     badge,
@@ -412,11 +412,11 @@ export function transformCompanionCourse(raw: any): Course {
   const excerpt = cleanHtml(raw.excerpt || '');
   const bdtPrice = typeof raw.price_bdt === 'number' ? raw.price_bdt : 0;
   const bdtOrigPrice =
-    typeof raw.origin_price_bdt === 'number' && raw.origin_price_bdt > bdtPrice
-      ? raw.origin_price_bdt
-      : bdtPrice > 0
-        ? Math.round(bdtPrice * 1.5)
-        : 1200;
+    bdtPrice > 0
+      ? typeof raw.origin_price_bdt === 'number' && raw.origin_price_bdt > bdtPrice
+        ? raw.origin_price_bdt
+        : bdtPrice
+      : 0;
 
   const usdPrice = Math.round((bdtPrice / 118) * 10) / 10;
   const origUsdPrice = Math.round((bdtOrigPrice / 118) * 10) / 10;
@@ -468,6 +468,8 @@ export function transformCompanionCourse(raw: any): Course {
     categoryIds,
     level: (raw.level || 'All Levels') as any,
     isEnrolled: isServerEnrolled,
+    isCompleted: isServerCompleted,
+    serverGraduation: graduation || undefined,
     rating: realRating,
     reviewsCount: realReviewsCount,
     enrolledCount: realEnrolledCount,

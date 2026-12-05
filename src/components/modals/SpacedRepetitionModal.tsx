@@ -1,9 +1,9 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { Modal, View, Text, TouchableOpacity, StyleSheet, ActivityIndicator } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '../../context/ThemeContext';
-import { useFeedback } from '../../context/FeedbackContext';
+import { useFeedbackActions } from '../../context/FeedbackContext';
 import { useGamification } from '../../context/GamificationContext';
 import { triggerHaptic } from '../../utils/haptics';
 import {
@@ -28,8 +28,17 @@ export const SpacedRepetitionModal: React.FC<SpacedRepetitionModalProps> = ({
 }) => {
   const { colors, isDark } = useTheme();
   const insets = useSafeAreaInsets();
-  const { showToast } = useFeedback();
+  const { showToast } = useFeedbackActions();
   const { recordStudyTime } = useGamification();
+  const isMountedRef = useRef(true);
+  const isRatingRef = useRef(false);
+
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+    };
+  }, []);
 
   const [cards, setCards] = useState<Flashcard[]>([]);
   const [currentIndex, setCurrentIndex] = useState<number>(0);
@@ -44,6 +53,7 @@ export const SpacedRepetitionModal: React.FC<SpacedRepetitionModalProps> = ({
     setCurrentIndex(0);
     setIsFlipped(false);
     setReviewedCount(0);
+    isRatingRef.current = false;
 
     try {
       let deck: Flashcard[] = [];
@@ -55,11 +65,15 @@ export const SpacedRepetitionModal: React.FC<SpacedRepetitionModalProps> = ({
           deck = await SpacedRepetitionService.getAllCards();
         }
       }
-      setCards(deck);
+      if (isMountedRef.current) {
+        setCards(deck);
+      }
     } catch {
       // Safe fallback
     } finally {
-      setIsLoading(false);
+      if (isMountedRef.current) {
+        setIsLoading(false);
+      }
     }
   }, [course]);
 
@@ -75,13 +89,21 @@ export const SpacedRepetitionModal: React.FC<SpacedRepetitionModalProps> = ({
   };
 
   const handleRate = async (rating: ReviewRating) => {
+    if (isRatingRef.current) return;
     const currentCard = cards[currentIndex];
     if (!currentCard) return;
 
+    isRatingRef.current = true;
     triggerHaptic('selection');
     try {
       await SpacedRepetitionService.reviewCard(currentCard.id, rating);
-    } catch {}
+    } catch {
+      // Non-fatal persistence error
+    } finally {
+      isRatingRef.current = false;
+    }
+
+    if (!isMountedRef.current) return;
 
     const nextCount = reviewedCount + 1;
     setReviewedCount(nextCount);

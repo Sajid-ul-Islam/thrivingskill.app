@@ -16,7 +16,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { shape } from './src/theme/shapes';
 
 import { ThemeProvider, useTheme } from './src/context/ThemeContext';
-import { LearningProvider, useLearning, useLearningActions } from './src/context/LearningContext';
+import { LearningProvider, useLearning } from './src/context/LearningContext';
 import { SaaSProvider } from './src/context/SaaSContext';
 import { AuthProvider, useAuth } from './src/context/AuthContext';
 import { LanguageProvider, useLanguage } from './src/context/LanguageContext';
@@ -367,15 +367,18 @@ const FeedbackOverlayHost: React.FC<{ isMainTabs: boolean }> = React.memo(
 );
 
 const NotificationPanelHost: React.FC = React.memo(function NotificationPanelHost() {
-  const { toggleBookmark } = useLearningActions();
+  const { bookmarks, toggleBookmark } = useLearning();
   const { showSnackbar } = useFeedbackActions();
   const { openModal } = useModalActions();
+  const bookmarksRef = useRef(bookmarks);
+  bookmarksRef.current = bookmarks;
 
   const handleBookmarkCourse = useCallback(
     (courseId: string) => {
+      const wasBookmarked = bookmarksRef.current.includes(courseId);
       toggleBookmark(courseId);
       showSnackbar({
-        message: 'Course saved to Bookmarks',
+        message: wasBookmarked ? 'Course removed from Bookmarks' : 'Course saved to Bookmarks',
         actionLabel: 'Undo',
         onAction: () => toggleBookmark(courseId),
         type: 'success',

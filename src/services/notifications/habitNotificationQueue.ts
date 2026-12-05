@@ -141,12 +141,17 @@ export class HabitNotificationQueue {
     const peakHours = await this.getPeakLearningHours();
     const profile = await this.getHabitProfile();
 
-    // Check if within +/- 1 hour of any peak habit hour
-    const matchesPeak = peakHours.some((peak) => Math.abs(peak - currentHour) <= 1);
+    const circularHourDiff = (a: number, b: number) => {
+      const diff = Math.abs(a - b);
+      return Math.min(diff, 24 - diff);
+    };
+
+    // Check if within +/- 1 hour of any peak habit hour (wrapping midnight 23 <-> 0)
+    const matchesPeak = peakHours.some((peak) => circularHourDiff(peak, currentHour) <= 1);
     if (matchesPeak) return true;
 
     // Check configured study hour
-    if (Math.abs(profile.preferredStudyHour - currentHour) <= 1) {
+    if (circularHourDiff(profile.preferredStudyHour, currentHour) <= 1) {
       return true;
     }
 
@@ -313,9 +318,11 @@ export class HabitNotificationQueue {
 
     const currentQueue = await this.getQueue();
 
-    // Deduplicate: avoid queuing identical items (same courseId and type)
+    // Deduplicate: avoid queuing identical items (keyed by courseId, postId, or title)
+    const dedupeKey = data?.courseId ?? data?.postId ?? title;
     const exists = currentQueue.some(
-      (item) => item.type === type && item.data?.courseId === data?.courseId
+      (item) =>
+        item.type === type && (item.data?.courseId ?? item.data?.postId ?? item.title) === dedupeKey
     );
 
     if (!exists) {
@@ -369,7 +376,9 @@ export class HabitNotificationQueue {
           topItem.actionCategory
         );
 
-        await this.recordDelivery(topItem.priority);
+        if (delivered) {
+          await this.recordDelivery(topItem.priority);
+        }
         return delivered;
       }
 

@@ -210,7 +210,7 @@ export const YouTubePlayerModal: React.FC<YouTubePlayerModalProps> = ({
           >
             {Platform.OS === 'web' ? (
               <iframe
-                src={`https://www.youtube.com/embed/${currentVideo.id}?autoplay=1&playsinline=1`}
+                src={`https://www.youtube.com/embed/${encodeURIComponent(cleanVideoId)}?autoplay=1&playsinline=1`}
                 style={{ width: '100%', height: '100%', border: 'none' }}
                 allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
                 allowFullScreen

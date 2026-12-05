@@ -40,7 +40,9 @@ export const ModernSnackbar: React.FC<ModernSnackbarProps> = ({
             toValue: 120,
             duration: 150,
             useNativeDriver: true,
-          }).start(() => onDismiss());
+          }).start(({ finished }) => {
+            if (finished) onDismiss();
+          });
         } else {
           Animated.spring(translateYAnim, {
             toValue: 0,
@@ -53,8 +55,12 @@ export const ModernSnackbar: React.FC<ModernSnackbarProps> = ({
     })
   ).current;
 
+  const snackbarId = snackbar?.id;
+  const snackbarDurationMs = snackbar?.durationMs ?? 5000;
+  const snackbarShowProgress = snackbar?.showProgress !== false;
+
   useEffect(() => {
-    if (!snackbar) return;
+    if (!snackbarId) return;
 
     translateYAnim.setValue(48);
     opacityAnim.setValue(0);
@@ -75,17 +81,17 @@ export const ModernSnackbar: React.FC<ModernSnackbarProps> = ({
     ]).start();
 
     // Countdown progress indicator
-    if (snackbar.showProgress !== false) {
+    if (snackbarShowProgress) {
       Animated.timing(progressAnim, {
         toValue: 0,
-        duration: snackbar.durationMs,
+        duration: snackbarDurationMs,
         useNativeDriver: false,
       }).start();
     }
   }, [
-    snackbar?.id,
-    snackbar?.durationMs,
-    snackbar?.showProgress,
+    snackbarId,
+    snackbarDurationMs,
+    snackbarShowProgress,
     translateYAnim,
     opacityAnim,
     progressAnim,

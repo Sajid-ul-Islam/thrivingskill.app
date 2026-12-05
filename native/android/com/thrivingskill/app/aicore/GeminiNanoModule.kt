@@ -10,6 +10,8 @@ import com.facebook.react.bridge.ReadableArray
 import com.facebook.react.bridge.ReadableMap
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -23,14 +25,19 @@ import kotlinx.coroutines.withContext
  */
 class GeminiNanoModule(reactContext: ReactApplicationContext) : ReactContextBaseJavaModule(reactContext) {
 
-  private val coroutineScope = CoroutineScope(Dispatchers.Default)
-  private var isAiCoreInitialized = false
-  private var isModelReady = false
-  private var initStatusMessage: String = "Standby"
-  private var generativeModelInstance: Any? = null
+  private val coroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+  @Volatile private var isAiCoreInitialized = false
+  @Volatile private var isModelReady = false
+  @Volatile private var initStatusMessage: String = "Standby"
+  @Volatile private var generativeModelInstance: Any? = null
 
   override fun getName(): String {
     return "GeminiNanoModule"
+  }
+
+  override fun invalidate() {
+    coroutineScope.cancel()
+    super.invalidate()
   }
 
   init {

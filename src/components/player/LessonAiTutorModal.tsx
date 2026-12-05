@@ -68,41 +68,56 @@ export const LessonAiTutorModal: React.FC<LessonAiTutorModalProps> = ({
   // Load chat history & genuine on-device Gemini Nano availability when opened
   useEffect(() => {
     if (!visible) return;
+    let active = true;
 
-    AiTutorService.getExecutionStatus().then((status) => {
-      const ready = Boolean(status.isAvailable);
-      setIsNanoOfflineReady(ready);
-      setNanoStatus(
-        ready
-          ? 'Gemini Nano (On-Device)'
-          : isBangla
-            ? 'স্টাডি সহায়ক (AI অনুপলব্ধ)'
-            : 'Study Assistant (AI Unavailable)'
-      );
-      AiTutorService.getSmartReplies('', isBangla).then(setSmartReplies);
+    AiTutorService.getExecutionStatus()
+      .then((status) => {
+        if (!active) return;
+        const ready = Boolean(status.isAvailable);
+        setIsNanoOfflineReady(ready);
+        setNanoStatus(
+          ready
+            ? 'Gemini Nano (On-Device)'
+            : isBangla
+              ? 'স্টাডি সহায়ক (AI অনুপলব্ধ)'
+              : 'Study Assistant (AI Unavailable)'
+        );
+        AiTutorService.getSmartReplies('', isBangla)
+          .then((replies) => {
+            if (active) setSmartReplies(replies);
+          })
+          .catch(() => {});
 
-      if (context.lessonId) {
-        AiTutorService.getStoredHistory(context.lessonId).then((history) => {
-          if (history.length > 0) {
-            setMessages(history);
-          } else {
-            const welcomeMsg: TutorMessage = {
-              id: 'welcome',
-              role: 'assistant',
-              content: ready
-                ? isBangla
-                  ? `স্বাগতম! আপনার ডিভাইসে অন-ডিভাইস Gemini Nano সক্রিয় আছে।\n\n"${context.lessonTitle}" লেকচার নিয়ে যেকোনো প্রশ্ন লিখুন বা দ্রুত বাটন ব্যবহার করুন।`
-                  : `Welcome! On-device Gemini Nano is active on your device.\n\nAsk anything about "${context.lessonTitle}" or use the quick study tools below.`
-                : isBangla
-                  ? `এই ডিভাইসে অন-ডিভাইস AI চ্যাট (Gemini Nano) সাপোর্ট নেই।\n\nতবুও আপনি "${context.lessonTitle}" পাঠের লিখিত বিবরণ সার্চ করতে, মূল পয়েন্ট বের করতে বা প্রাসঙ্গিক কুইজ ও ফ্ল্যাশকার্ড অনুশীলন করতে পারবেন।`
-                  : `On-device AI Tutor chat (Gemini Nano) is unavailable on this device.\n\nYou can still search published notes for "${context.lessonTitle}", extract real lesson takeaways, or practice verified quizzes.`,
-              timestamp: Date.now(),
-            };
-            setMessages([welcomeMsg]);
-          }
-        });
-      }
-    });
+        if (context.lessonId) {
+          AiTutorService.getStoredHistory(context.lessonId)
+            .then((history) => {
+              if (!active) return;
+              if (history.length > 0) {
+                setMessages(history);
+              } else {
+                const welcomeMsg: TutorMessage = {
+                  id: 'welcome',
+                  role: 'assistant',
+                  content: ready
+                    ? isBangla
+                      ? `স্বাগতম! আপনার ডিভাইসে অন-ডিভাইস Gemini Nano সক্রিয় আছে।\n\n"${context.lessonTitle}" লেকচার নিয়ে যেকোনো প্রশ্ন লিখুন বা দ্রুত বাটন ব্যবহার করুন।`
+                      : `Welcome! On-device Gemini Nano is active on your device.\n\nAsk anything about "${context.lessonTitle}" or use the quick study tools below.`
+                    : isBangla
+                      ? `এই ডিভাইসে অন-ডিভাইস AI চ্যাট (Gemini Nano) সাপোর্ট নেই।\n\nতবুও আপনি "${context.lessonTitle}" পাঠের লিখিত বিবরণ সার্চ করতে, মূল পয়েন্ট বের করতে বা প্রাসঙ্গিক কুইজ ও ফ্ল্যাশকার্ড অনুশীলন করতে পারবেন।`
+                      : `On-device AI Tutor chat (Gemini Nano) is unavailable on this device.\n\nYou can still search published notes for "${context.lessonTitle}", extract real lesson takeaways, or practice verified quizzes.`,
+                  timestamp: Date.now(),
+                };
+                setMessages([welcomeMsg]);
+              }
+            })
+            .catch(() => {});
+        }
+      })
+      .catch(() => {});
+
+    return () => {
+      active = false;
+    };
   }, [visible, context.lessonId, isBangla, context.lessonTitle]);
 
   const handleSendMessage = async (textToSend?: string) => {

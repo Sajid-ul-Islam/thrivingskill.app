@@ -75,28 +75,45 @@ export const LocalSearchModal: React.FC<LocalSearchModalProps> = ({
     handleSearch(next, filterType);
   };
 
+  const queryRef = useRef(query);
+  queryRef.current = query;
+  const filterTypeRef = useRef(filterType);
+  filterTypeRef.current = filterType;
+  const matchAllTermsRef = useRef(matchAllTerms);
+  matchAllTermsRef.current = matchAllTerms;
+  const enhanceReqIdRef = useRef(0);
+
   // Rebuild the local index on modal open or when courses/notes change
   useEffect(() => {
-    if (visible) {
-      (async () => {
+    if (!visible) return;
+    let mounted = true;
+    (async () => {
+      try {
         const flashcards = await SpacedRepetitionService.getAllCards();
+        if (!mounted) return;
         LocalSearchEngine.rebuildIndex(courses, notes, flashcards);
-        if (query.trim()) {
+        const latestQuery = queryRef.current.trim();
+        if (latestQuery) {
+          const latestFilter = filterTypeRef.current;
           const res = LocalSearchEngine.search(
-            query.trim(),
-            filterType === 'all' ? undefined : filterType,
-            { matchAllTerms }
+            latestQuery,
+            latestFilter === 'all' ? undefined : latestFilter,
+            { matchAllTerms: matchAllTermsRef.current }
           );
-          setResults(res);
+          if (mounted) setResults(res);
         }
-      })();
-    }
-  }, [visible, courses, notes, matchAllTerms]);
+      } catch {}
+    })();
+    return () => {
+      mounted = false;
+    };
+  }, [visible, courses, notes]);
 
   const handleSearch = useCallback(
     (text: string, filter: FilterOption) => {
       setQuery(text);
       const clean = text.trim();
+      const reqId = ++enhanceReqIdRef.current;
       if (!clean) {
         setResults([]);
         setSuggestedEnhancement(null);
@@ -110,13 +127,16 @@ export const LocalSearchModal: React.FC<LocalSearchModalProps> = ({
 
       // Check on-device Gemini Nano query proofreading if available on device
       if (clean.length >= 2) {
-        GeminiNanoService.enhanceSearchQuery(clean).then((res) => {
-          if (res.isExpanded && res.enhanced.toLowerCase() !== clean.toLowerCase()) {
-            setSuggestedEnhancement(res.enhanced);
-          } else {
-            setSuggestedEnhancement(null);
-          }
-        });
+        GeminiNanoService.enhanceSearchQuery(clean)
+          .then((res) => {
+            if (enhanceReqIdRef.current !== reqId) return;
+            if (res.isExpanded && res.enhanced.toLowerCase() !== clean.toLowerCase()) {
+              setSuggestedEnhancement(res.enhanced);
+            } else {
+              setSuggestedEnhancement(null);
+            }
+          })
+          .catch(() => {});
       } else {
         setSuggestedEnhancement(null);
       }

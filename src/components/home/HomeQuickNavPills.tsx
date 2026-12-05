@@ -4,7 +4,6 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { useTheme } from '../../context/ThemeContext';
 import { useLanguage } from '../../context/LanguageContext';
 import { SpringPressable } from '../common/SpringPressable';
-import { typography } from '../../theme/typography';
 import { shape } from '../../theme/shapes';
 import { triggerHaptic } from '../../utils/haptics';
 

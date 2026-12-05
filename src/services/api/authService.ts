@@ -192,7 +192,7 @@ export class AuthService {
     const payload = decodeJwtPayload(activeToken);
     const requestOptions = {
       headers: { Authorization: `Bearer ${activeToken}` },
-      skipAuth: false,
+      skipAuth: true,
       retries: 0,
       suppressUnauthorizedHandler: true,
     };
@@ -248,6 +248,7 @@ export class AuthService {
         {},
         {
           headers: { Authorization: `Bearer ${activeToken}` },
+          skipAuth: true,
           retries: 0,
           suppressUnauthorizedHandler: true,
         }

@@ -76,13 +76,17 @@ export async function syncLatestYouTubeVideos(): Promise<YouTubeVideo[]> {
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), 8000);
 
-    const response = await fetch(RSS_FEED_URL, {
-      signal: controller.signal,
-      headers: {
-        Accept: 'application/xml, text/xml, */*',
-      },
-    });
-    clearTimeout(timeoutId);
+    let response: Response;
+    try {
+      response = await fetch(RSS_FEED_URL, {
+        signal: controller.signal,
+        headers: {
+          Accept: 'application/xml, text/xml, */*',
+        },
+      });
+    } finally {
+      clearTimeout(timeoutId);
+    }
 
     if (response.ok) {
       const xml = await response.text();

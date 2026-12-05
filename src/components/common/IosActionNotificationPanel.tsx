@@ -90,7 +90,7 @@ export const IosActionNotificationPanel: React.FC<IosActionNotificationPanelProp
 
       // Auto dismiss after 7.5 seconds
       autoDismissTimer.current = setTimeout(() => {
-        dismissNotification();
+        dismissNotificationRef.current();
       }, 7500);
     });
 
@@ -100,7 +100,7 @@ export const IosActionNotificationPanel: React.FC<IosActionNotificationPanelProp
         clearTimeout(autoDismissTimer.current);
       }
     };
-  }, []);
+  }, [translateY, opacity]);
 
   const dismissNotification = () => {
     if (autoDismissTimer.current) {
@@ -119,10 +119,12 @@ export const IosActionNotificationPanel: React.FC<IosActionNotificationPanelProp
         duration: 180,
         useNativeDriver: true,
       }),
-    ]).start(() => {
-      setActiveNotification(null);
+    ]).start(({ finished }) => {
+      if (finished) setActiveNotification(null);
     });
   };
+  const dismissNotificationRef = useRef(dismissNotification);
+  dismissNotificationRef.current = dismissNotification;
 
   // Pan gesture to allow learner to swipe up to dismiss
   const panResponder = useRef(

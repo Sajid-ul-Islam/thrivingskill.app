@@ -148,20 +148,22 @@ export const HeroCarousel: React.FC<HeroCarouselProps> = React.memo(function Her
     }
   }, []);
 
+  const activeIndexRef = useRef(activeIndex);
+  activeIndexRef.current = activeIndex;
+
   const startAutoScroll = useCallback(() => {
     stopAutoScroll();
     if (!isFocused || !isAppActive || isReduceMotion || isManualPaused || slides.length <= 1) {
       return;
     }
     timerRef.current = setInterval(() => {
-      setActiveIndex((prev) => {
-        const nextIndex = (prev + 1) % slides.length;
-        flatListRef.current?.scrollToOffset({
-          offset: nextIndex * (cardWidth + 12),
-          animated: true,
-        });
-        return nextIndex;
+      const nextIndex = (activeIndexRef.current + 1) % slides.length;
+      activeIndexRef.current = nextIndex;
+      flatListRef.current?.scrollToOffset({
+        offset: nextIndex * (cardWidth + 12),
+        animated: true,
       });
+      setActiveIndex(nextIndex);
     }, 6000);
   }, [
     stopAutoScroll,
@@ -329,7 +331,11 @@ export const HeroCarousel: React.FC<HeroCarouselProps> = React.memo(function Her
               key={i}
               onPress={() => {
                 triggerHaptic('selection');
-                flatListRef.current?.scrollToIndex({ index: i, animated: true });
+                activeIndexRef.current = i;
+                flatListRef.current?.scrollToOffset({
+                  offset: i * (cardWidth + 12),
+                  animated: true,
+                });
                 setActiveIndex(i);
               }}
               hitSlop={{ top: 12, bottom: 12, left: 8, right: 8 }}

@@ -71,14 +71,16 @@ export const ProfileLearningAnalytics: React.FC<ProfileLearningAnalyticsProps> =
   const strokeDashoffset = circumference - (circumference * validRate) / 100;
 
   const { width: windowWidth } = useWindowDimensions();
-  const todayIdx = weeklyActivity.findIndex((d) => d.isToday);
+  const safeWeeklyActivity =
+    weeklyActivity && weeklyActivity.length > 0 ? weeklyActivity : DEFAULT_WEEKLY_ACTIVITY;
+  const todayIdx = safeWeeklyActivity.findIndex((d) => d.isToday);
   const [selectedDayIndex, setSelectedDayIndex] = useState<number>(
-    todayIdx >= 0 ? todayIdx : weeklyActivity.length - 1
+    todayIdx >= 0 ? todayIdx : safeWeeklyActivity.length - 1
   );
 
   // Maximum hours for weekly scaling
-  const maxHours = Math.max(...weeklyActivity.map((d) => d.hours), 3.5);
-  const totalWeeklyHours = weeklyActivity.reduce((acc, d) => acc + d.hours, 0).toFixed(1);
+  const maxHours = Math.max(...safeWeeklyActivity.map((d) => d.hours), 3.5);
+  const totalWeeklyHours = safeWeeklyActivity.reduce((acc, d) => acc + d.hours, 0).toFixed(1);
 
   // Dynamic dimensions for responsive smooth area chart
   const chartWidth = Math.max(windowWidth - 64, 280);
@@ -90,8 +92,8 @@ export const ProfileLearningAnalytics: React.FC<ProfileLearningAnalyticsProps> =
   const plotW = chartWidth - padLeft - padRight;
   const plotH = chartHeight - padTop - padBottom;
 
-  const points = weeklyActivity.map((d, i) => {
-    const x = padLeft + (i / Math.max(weeklyActivity.length - 1, 1)) * plotW;
+  const points = safeWeeklyActivity.map((d, i) => {
+    const x = padLeft + (i / Math.max(safeWeeklyActivity.length - 1, 1)) * plotW;
     const y = padTop + plotH - (Math.max(d.hours, 0) / maxHours) * plotH;
     return { x, y, ...d };
   });
@@ -123,7 +125,8 @@ export const ProfileLearningAnalytics: React.FC<ProfileLearningAnalyticsProps> =
       ? `${linePath} L ${points[points.length - 1].x.toFixed(1)} ${areaBottomY.toFixed(1)} L ${points[0].x.toFixed(1)} ${areaBottomY.toFixed(1)} Z`
       : '';
 
-  const activeDay = weeklyActivity[selectedDayIndex] || weeklyActivity[0];
+  const clampedDayIndex = Math.min(Math.max(selectedDayIndex, 0), safeWeeklyActivity.length - 1);
+  const activeDay = safeWeeklyActivity[clampedDayIndex] || safeWeeklyActivity[0];
 
   return (
     <View
@@ -389,8 +392,8 @@ export const ProfileLearningAnalytics: React.FC<ProfileLearningAnalyticsProps> =
 
           {/* Interactive Day Touch Target Row (Finger tap: >= 44x44 dp) */}
           <View style={styles.daysTouchRow}>
-            {weeklyActivity.map((item, idx) => {
-              const isSelected = idx === selectedDayIndex;
+            {safeWeeklyActivity.map((item, idx) => {
+              const isSelected = idx === clampedDayIndex;
               return (
                 <TouchableOpacity
                   key={idx}

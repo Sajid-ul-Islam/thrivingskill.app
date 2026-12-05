@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useMemo } from 'react';
 import {
   Dimensions,
   ScaledSize,
@@ -11,7 +11,7 @@ import {
 import { useLanguage } from '../../context/LanguageContext';
 import { useAuth } from '../../context/AuthContext';
 import { useGamification } from '../../context/GamificationContext';
-import { useFeedback } from '../../context/FeedbackContext';
+import { useFeedbackActions } from '../../context/FeedbackContext';
 import { useLearning } from '../../context/LearningContext';
 import { triggerHaptic } from '../../utils/haptics';
 import { resolveLessonVideoData } from '../../data/lessonVideosRegistry';
@@ -33,10 +33,11 @@ export function useLessonPlayerState({
 }) {
   const { isBangla } = useLanguage();
   const { user, isAdmin, canBypassCourseLocks } = useAuth();
-  const { showToast } = useFeedback();
+  const { showToast } = useFeedbackActions();
   const { recordStudyTime, addXP, unlockBadge, triggerCelebration } = useGamification();
   const {
     getCourseById,
+    loadCourseDetail,
     userProgress,
     markLessonCompleted,
     getNotesForLesson,
@@ -57,7 +58,7 @@ export function useLessonPlayerState({
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [isScreenLocked, setIsScreenLocked] = useState(false);
   const [isPiPActive, setIsPiPActive] = useState(false);
-  const [isSystemPiPActive, setIsSystemPiPActive] = useState(false);
+  const [, setIsSystemPiPActive] = useState(false);
   const [isQuickNoteOpen, setIsQuickNoteOpen] = useState(false);
   const [isFocusMode, setIsFocusMode] = useState(false);
   const [aiTutorVisible, setAiTutorVisible] = useState(false);
@@ -68,10 +69,8 @@ export function useLessonPlayerState({
   const [qualityModalVisible, setQualityModalVisible] = useState(false);
   const [isStudyGuideSaved, setIsStudyGuideSaved] = useState(false);
 
-  const [quizModalVisible, setQuizModalVisible] = useState(false);
   const [quizPlayerVisible, setQuizPlayerVisible] = useState(false);
   const [selectedQuizLesson, setSelectedQuizLesson] = useState<Lesson | null>(null);
-  const [notesModalVisible, setNotesModalVisible] = useState(false);
   const [certModalVisible, setCertModalVisible] = useState(false);
   const [mandatoryReviewVisible, setMandatoryReviewVisible] = useState(false);
   const [paymentModalVisible, setPaymentModalVisible] = useState(false);
@@ -82,6 +81,7 @@ export function useLessonPlayerState({
   const [reportedDurationSeconds, setReportedDurationSeconds] = useState(0);
   const [lessonDetail, setLessonDetail] = useState<LessonDetail | null>(null);
   const [isLoadingVideo, setIsLoadingVideo] = useState(true);
+  const [isLoadingCourseDetail, setIsLoadingCourseDetail] = useState(false);
   const [isAccessBlocked, setIsAccessBlocked] = useState(false);
   const [isFlashcardsVisible, setIsFlashcardsVisible] = useState(false);
   const [hasLiveTelemetry, setHasLiveTelemetry] = useState(false);
@@ -97,6 +97,7 @@ export function useLessonPlayerState({
   const checkpointTriggeredRef = useRef<Record<string, boolean>>({});
   const prefetchedNextLessonRef = useRef<string | null>(null);
   const isManualLandscapeRef = useRef(false);
+  const attemptedDetailCourseIdRef = useRef<string | null>(null);
 
   const flushStudyTimeBuffer = () => {
     if (activeSecondsBufferRef.current >= 25) {
@@ -104,15 +105,51 @@ export function useLessonPlayerState({
     }
     activeSecondsBufferRef.current = 0;
   };
+  const flushStudyTimeBufferRef = useRef(flushStudyTimeBuffer);
+  flushStudyTimeBufferRef.current = flushStudyTimeBuffer;
+  const getWatchPositionRef = useRef(getWatchPosition);
+  getWatchPositionRef.current = getWatchPosition;
+  const recordWatchPositionRef = useRef(recordWatchPosition);
+  recordWatchPositionRef.current = recordWatchPosition;
+  const recordStudyTimeRef = useRef(recordStudyTime);
+  recordStudyTimeRef.current = recordStudyTime;
+  const recordCategoryInteractionRef = useRef(recordCategoryInteraction);
+  recordCategoryInteractionRef.current = recordCategoryInteraction;
+  const onSelectLessonRef = useRef(onSelectLesson);
+  onSelectLessonRef.current = onSelectLesson;
 
   const course = getCourseById(courseId);
-  const allLessons: { moduleTitle: string; lesson: Lesson }[] = [];
-  course?.modules?.forEach((mod) => {
-    mod.lessons?.forEach((l) => allLessons.push({ moduleTitle: mod.title, lesson: l }));
-  });
+  const hasCourseModules = Boolean(course?.modules && course.modules.length > 0);
 
-  const currentLessonIndex = allLessons.findIndex((item) => item.lesson.id === lessonId);
-  const currentItem = allLessons[currentLessonIndex] || allLessons[0];
+  // Hydrate full course curriculum on direct entry (Resume / Deep Link / Offline Deck) when catalog course has modules: []
+  useEffect(() => {
+    if (hasCourseModules || !courseId || attemptedDetailCourseIdRef.current === courseId) {
+      return;
+    }
+    let mounted = true;
+    attemptedDetailCourseIdRef.current = courseId;
+    setIsLoadingCourseDetail(true);
+    loadCourseDetail(courseId)
+      .catch(() => null)
+      .finally(() => {
+        if (mounted) setIsLoadingCourseDetail(false);
+      });
+    return () => {
+      mounted = false;
+    };
+  }, [courseId, hasCourseModules, loadCourseDetail]);
+
+  const allLessons = useMemo(() => {
+    const items: { moduleTitle: string; lesson: Lesson }[] = [];
+    course?.modules?.forEach((mod) => {
+      mod.lessons?.forEach((l) => items.push({ moduleTitle: mod.title, lesson: l }));
+    });
+    return items;
+  }, [course?.modules]);
+
+  const rawLessonIndex = allLessons.findIndex((item) => item.lesson.id === lessonId);
+  const currentLessonIndex = rawLessonIndex >= 0 ? rawLessonIndex : 0;
+  const currentItem = allLessons[currentLessonIndex];
   const currentLesson = currentItem?.lesson;
 
   const isEnrolled = !!userProgress[course?.id || ''];
@@ -175,7 +212,7 @@ export function useLessonPlayerState({
 
   useEffect(() => {
     return () => {
-      flushStudyTimeBuffer();
+      flushStudyTimeBufferRef.current();
       if (autoplayTimerRef.current) {
         clearTimeout(autoplayTimerRef.current);
         autoplayTimerRef.current = null;
@@ -228,19 +265,28 @@ export function useLessonPlayerState({
   );
 
   useEffect(() => {
+    let isMounted = true;
     if (currentLesson?.id) {
-      OfflineManager.isLessonDownloaded(currentLesson.id).then(setIsStudyGuideSaved);
-      const savedPos = getWatchPosition(courseId, currentLesson.id) || 0;
+      OfflineManager.isLessonDownloaded(currentLesson.id)
+        .then((saved) => {
+          if (isMounted) setIsStudyGuideSaved(saved);
+        })
+        .catch(() => {});
+      const savedPos = getWatchPositionRef.current(courseId, currentLesson.id) || 0;
+      currentPosRef.current = savedPos;
       setCurrentPositionSeconds(savedPos);
       setInitialResumeSeconds(savedPos);
       lastSavedPosRef.current = savedPos;
       setAutoplayCountdown(null);
       setIsPlaying(true);
     }
+    return () => {
+      isMounted = false;
+    };
   }, [currentLesson?.id, courseId]);
 
   useEffect(() => {
-    if (course?.category) recordCategoryInteraction(course.category);
+    if (course?.category) recordCategoryInteractionRef.current(course.category);
   }, [course?.category]);
 
   const completeCurrentLessonAndAdvance = () => {
@@ -274,6 +320,8 @@ export function useLessonPlayerState({
       setIsPlaying(false);
     }
   };
+  const completeCurrentLessonAndAdvanceRef = useRef(completeCurrentLessonAndAdvance);
+  completeCurrentLessonAndAdvanceRef.current = completeCurrentLessonAndAdvance;
 
   useEffect(() => {
     if (autoplayCountdown === null) return;
@@ -282,8 +330,9 @@ export function useLessonPlayerState({
       if (currentLessonIndex < allLessons.length - 1) {
         const nextL = allLessons[currentLessonIndex + 1]?.lesson;
         if (nextL) {
+          currentPosRef.current = 0;
           setCurrentPositionSeconds(0);
-          onSelectLesson(courseId, nextL.id);
+          onSelectLessonRef.current(courseId, nextL.id);
         }
       }
       return;
@@ -308,11 +357,14 @@ export function useLessonPlayerState({
     resolvedLessonVideo.videoType === 'youtube' ||
     hasLiveTelemetry;
 
+  const activeCourseId = course?.id;
+  const activeLessonId = currentLesson?.id;
+
   useEffect(() => {
     if (
       !isPlaying ||
-      !currentLesson ||
-      !course ||
+      !activeLessonId ||
+      !activeCourseId ||
       autoplayCountdown !== null ||
       !canPlayVideo ||
       isLoadingVideo ||
@@ -328,23 +380,21 @@ export function useLessonPlayerState({
       currentPosRef.current = next;
       setCurrentPositionSeconds(next);
 
-      if (next % 5 === 0) recordWatchPosition(course.id, currentLesson.id, next);
+      if (next % 5 === 0) recordWatchPositionRef.current(activeCourseId, activeLessonId, next);
       activeSecondsBufferRef.current += 1;
       if (activeSecondsBufferRef.current >= 60) {
         activeSecondsBufferRef.current -= 60;
-        recordStudyTime(1);
+        recordStudyTimeRef.current(1);
       }
 
       if (next >= totalLessonSeconds && totalLessonSeconds > 0) {
-        completeCurrentLessonAndAdvance();
+        completeCurrentLessonAndAdvanceRef.current();
       }
     }, 1000);
 
     return () => {
-      flushStudyTimeBuffer();
-      if (course && currentLesson) {
-        recordWatchPosition(course.id, currentLesson.id, currentPosRef.current);
-      }
+      flushStudyTimeBufferRef.current();
+      recordWatchPositionRef.current(activeCourseId, activeLessonId, currentPosRef.current);
       if (progressIntervalRef.current) {
         clearInterval(progressIntervalRef.current);
         progressIntervalRef.current = null;
@@ -352,8 +402,8 @@ export function useLessonPlayerState({
     };
   }, [
     isPlaying,
-    currentLesson?.id,
-    course?.id,
+    activeLessonId,
+    activeCourseId,
     autoplayCountdown,
     totalLessonSeconds,
     canPlayVideo,
@@ -365,14 +415,14 @@ export function useLessonPlayerState({
   useEffect(() => {
     const subscription = AppState.addEventListener('change', (nextAppState: AppStateStatus) => {
       if (nextAppState === 'background') {
-        flushStudyTimeBuffer();
-        if (course && currentLesson) {
-          recordWatchPosition(course.id, currentLesson.id, currentPosRef.current);
+        flushStudyTimeBufferRef.current();
+        if (activeCourseId && activeLessonId) {
+          recordWatchPositionRef.current(activeCourseId, activeLessonId, currentPosRef.current);
         }
       }
     });
     return () => subscription.remove();
-  }, [course, currentLesson, recordWatchPosition]);
+  }, [activeCourseId, activeLessonId]);
 
   const handlePausePlayback = () => {
     setIsPlaying(false);
@@ -531,29 +581,38 @@ export function useLessonPlayerState({
 
   const handleSaveStudyGuideOffline = async () => {
     if (!currentLesson || !course) return;
-    if (isStudyGuideSaved) {
-      await OfflineManager.removeDownloadedLesson(currentLesson.id);
-      setIsStudyGuideSaved(false);
-      showToast({
-        message: isBangla ? 'অফলাইন স্টাডি গাইড সরানো হয়েছে' : 'Removed saved study guide',
-        type: 'info',
-      });
-      return;
-    }
+    try {
+      if (isStudyGuideSaved) {
+        await OfflineManager.removeDownloadedLesson(currentLesson.id);
+        setIsStudyGuideSaved(false);
+        showToast({
+          message: isBangla ? 'অফলাইন স্টাডি গাইড সরানো হয়েছে' : 'Removed saved study guide',
+          type: 'info',
+        });
+        return;
+      }
 
-    await OfflineManager.saveLessonOffline(
-      course.id,
-      currentLesson,
-      rawContent || undefined,
-      course.title
-    );
-    setIsStudyGuideSaved(true);
-    showToast({
-      message: isBangla
-        ? 'অফলাইন স্টাডি গাইডে সেভ হয়েছে (নোটস শুধুমাত্র)'
-        : 'Study guide saved for offline reading',
-      type: 'success',
-    });
+      await OfflineManager.saveLessonOffline(
+        course.id,
+        currentLesson,
+        rawContent || undefined,
+        course.title
+      );
+      setIsStudyGuideSaved(true);
+      showToast({
+        message: isBangla
+          ? 'অফলাইন স্টাডি গাইডে সেভ হয়েছে (নোটস শুধুমাত্র)'
+          : 'Study guide saved for offline reading',
+        type: 'success',
+      });
+    } catch {
+      showToast({
+        message: isBangla
+          ? 'অফলাইন স্টাডি গাইড সংরক্ষণ করা যায়নি'
+          : 'Unable to update offline study guide right now',
+        type: 'error',
+      });
+    }
   };
 
   const handleSubmitReview = async (rating: number, feedback: string) => {
@@ -665,14 +724,10 @@ export function useLessonPlayerState({
     qualityModalVisible,
     setQualityModalVisible,
     isStudyGuideSaved,
-    quizModalVisible,
-    setQuizModalVisible,
     quizPlayerVisible,
     setQuizPlayerVisible,
     selectedQuizLesson,
     setSelectedQuizLesson,
-    notesModalVisible,
-    setNotesModalVisible,
     certModalVisible,
     setCertModalVisible,
     mandatoryReviewVisible,
@@ -685,6 +740,7 @@ export function useLessonPlayerState({
     setCurrentPositionSeconds,
     initialResumeSeconds,
     isLoadingVideo,
+    isLoadingCourseDetail,
     isFlashcardsVisible,
     setIsFlashcardsVisible,
     currentPosRef,

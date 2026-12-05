@@ -36,17 +36,13 @@ jobs:
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 22
-          cache: 'npm'
-
-      - name: Install Dependencies
-        run: npm ci
 
       - name: Enforce Release Version & Tag Parity
         run: |
           if [ "${GITHUB_REF_TYPE}" = "tag" ]; then
             node scripts/sync_version.js --check --tag "${GITHUB_REF_NAME}"
           else
-            npm run version:check
+            node scripts/sync_version.js --check
           fi
 
       - name: Verify Expected Staging Plugin Version, v1.3 Endpoints & Authenticated E2E

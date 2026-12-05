@@ -13,8 +13,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useTheme } from '../../context/ThemeContext';
 import { useSaaS } from '../../context/SaaSContext';
-import { useLearning } from '../../context/LearningContext';
-import { useModal } from '../../context/ModalContext';
+import { useLearningActions } from '../../context/LearningContext';
+import { useModalActions } from '../../context/ModalContext';
 import { OfflineBanner } from './OfflineBanner';
 import { SpringPressable } from './SpringPressable';
 import { typography, MIN_TOUCH_TARGET } from '../../theme/typography';
@@ -53,8 +53,8 @@ export const Header: React.FC<HeaderProps> = ({
 }) => {
   const { colors, isDark } = useTheme();
   const { unreadNotificationsCount } = useSaaS();
-  const { refreshCourses } = useLearning();
-  const { openModal } = useModal();
+  const { refreshCourses } = useLearningActions();
+  const { openModal } = useModalActions();
   const resolvedOpenNotifications = onOpenNotifications ?? (() => openModal('notifications'));
   const insets = useSafeAreaInsets();
 

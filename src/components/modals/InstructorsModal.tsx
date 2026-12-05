@@ -17,7 +17,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '../../context/ThemeContext';
 import { useLanguage } from '../../context/LanguageContext';
 import { shape } from '../../theme/shapes';
-import { typography, MIN_TOUCH_TARGET } from '../../theme/typography';
+import { MIN_TOUCH_TARGET } from '../../theme/typography';
 import { SpringPressable } from '../common/SpringPressable';
 import { triggerHaptic } from '../../utils/haptics';
 import { SiteNavigationService, CourseAuthorItem } from '../../services/site/siteNavigationService';

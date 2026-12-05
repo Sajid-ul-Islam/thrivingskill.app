@@ -84,6 +84,9 @@ export class HttpClient {
    * Set the active JWT authentication token in memory
    */
   static setAuthToken(token: string | null): void {
+    if (this.activeToken !== token) {
+      this.inFlightRequests.clear();
+    }
     this.activeToken = token;
   }
 
@@ -146,7 +149,7 @@ export class HttpClient {
       ...(customHeaders as Record<string, string>),
     };
 
-    if (token) {
+    if (token && !headers.Authorization && !headers.authorization) {
       headers.Authorization = `Bearer ${token}`;
     }
 
@@ -221,9 +224,23 @@ export class HttpClient {
         clearTimeout(timer);
 
         const contentType = response.headers.get('content-type') || '';
-        const responseData: any = contentType.includes('application/json')
-          ? await response.json()
-          : await response.text();
+        let responseData: any = null;
+        if (response.status !== 204) {
+          if (contentType.includes('application/json')) {
+            try {
+              responseData = await response.json();
+            } catch (parseErr: any) {
+              throw new ApiError(
+                'Received an invalid JSON response from the server.',
+                response.status || 502,
+                'INVALID_JSON_RESPONSE',
+                parseErr
+              );
+            }
+          } else {
+            responseData = await response.text();
+          }
+        }
 
         if (Env.DEBUG_API) {
           const respTag = logLabel === 'RequestWithMeta' ? 'ResponseWithMeta' : 'Response';
@@ -353,7 +370,8 @@ export class HttpClient {
    */
   static request<T = any>(endpoint: string, options: RequestOptions = {}): Promise<T> {
     const isGet = !options.method || options.method.toUpperCase() === 'GET';
-    const requestKey = `${options.method || 'GET'}:${this.buildUrl(endpoint, options.params)}`;
+    const authScope = options.skipAuth ? 'anon' : this.activeToken ? 'auth' : 'auto';
+    const requestKey = `${options.method || 'GET'}:${authScope}:${this.buildUrl(endpoint, options.params, options.baseUrl)}`;
 
     if (isGet && this.inFlightRequests.has(requestKey)) {
       return this.inFlightRequests.get(requestKey) as Promise<T>;

@@ -136,41 +136,67 @@ export const useAutoScroll = (options: UseAutoScrollOptions = {}): UseAutoScroll
     };
   }, [enabled, isReduceMotion, speed, intervalMs, pauseTicks, loopMode]);
 
-  // Pause temporarily on interaction (e.g. card/pill tap)
-  const pauseTemporarily = useCallback((ms: number = 3500) => {
-    isUserInteractingRef.current = true;
-    if (resumeTimeoutRef.current) clearTimeout(resumeTimeoutRef.current);
-    resumeTimeoutRef.current = setTimeout(() => {
-      isUserInteractingRef.current = false;
-    }, ms);
+  // Dedicated unmount cleanup so resumeTimeoutRef never leaks even when enabled === false
+  useEffect(() => {
+    return () => {
+      if (resumeTimeoutRef.current) {
+        clearTimeout(resumeTimeoutRef.current);
+        resumeTimeoutRef.current = null;
+      }
+    };
   }, []);
 
+  // Pause temporarily on interaction (e.g. card/pill tap)
+  const pauseTemporarily = useCallback(
+    (ms: number = 3500) => {
+      if (!enabled) return;
+      isUserInteractingRef.current = true;
+      if (resumeTimeoutRef.current) clearTimeout(resumeTimeoutRef.current);
+      resumeTimeoutRef.current = setTimeout(() => {
+        resumeTimeoutRef.current = null;
+        isUserInteractingRef.current = false;
+      }, ms);
+    },
+    [enabled]
+  );
+
   const resume = useCallback(() => {
-    if (resumeTimeoutRef.current) clearTimeout(resumeTimeoutRef.current);
+    if (resumeTimeoutRef.current) {
+      clearTimeout(resumeTimeoutRef.current);
+      resumeTimeoutRef.current = null;
+    }
     isUserInteractingRef.current = false;
   }, []);
 
   const handleScrollBeginDrag = useCallback(() => {
+    if (!enabled) return;
     isUserInteractingRef.current = true;
-    if (resumeTimeoutRef.current) clearTimeout(resumeTimeoutRef.current);
-  }, []);
+    if (resumeTimeoutRef.current) {
+      clearTimeout(resumeTimeoutRef.current);
+      resumeTimeoutRef.current = null;
+    }
+  }, [enabled]);
 
   const handleScrollEndDrag = useCallback(() => {
+    if (!enabled) return;
     if (resumeTimeoutRef.current) clearTimeout(resumeTimeoutRef.current);
     resumeTimeoutRef.current = setTimeout(() => {
+      resumeTimeoutRef.current = null;
       isUserInteractingRef.current = false;
     }, resumeDelayMs);
-  }, [resumeDelayMs]);
+  }, [enabled, resumeDelayMs]);
 
   const handleMomentumScrollEnd = useCallback(
     (e: NativeSyntheticEvent<NativeScrollEvent>) => {
       scrollPosRef.current = e.nativeEvent.contentOffset.x;
+      if (!enabled) return;
       if (resumeTimeoutRef.current) clearTimeout(resumeTimeoutRef.current);
       resumeTimeoutRef.current = setTimeout(() => {
+        resumeTimeoutRef.current = null;
         isUserInteractingRef.current = false;
       }, resumeDelayMs);
     },
-    [resumeDelayMs]
+    [enabled, resumeDelayMs]
   );
 
   const handleScroll = useCallback((e: NativeSyntheticEvent<NativeScrollEvent>) => {
@@ -199,7 +225,7 @@ export const useAutoScroll = (options: UseAutoScrollOptions = {}): UseAutoScroll
       onMomentumScrollEnd: handleMomentumScrollEnd,
       onLayout: handleLayout,
       onContentSizeChange: handleContentSizeChange,
-      scrollEventThrottle: 16,
+      scrollEventThrottle: 64,
     },
   };
 };

@@ -71,7 +71,7 @@ export class AppUpdateService {
             otaMessage = 'A new OTA update was downloaded! Restart now to apply latest features.';
           }
         }
-      } catch (err: any) {
+      } catch {
         // Fall back gracefully to self-hosted update check
       }
     }

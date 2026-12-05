@@ -58,6 +58,7 @@ jest.mock('../context/LanguageContext', () => ({
 const mockToast = jest.fn();
 jest.mock('../context/FeedbackContext', () => ({
   useFeedback: () => ({ showToast: mockToast }),
+  useFeedbackActions: () => ({ showToast: mockToast }),
 }));
 
 const mockSetAuthModalVisible = jest.fn();

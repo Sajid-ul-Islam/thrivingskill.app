@@ -6,6 +6,7 @@ import {
   Animated,
   Easing,
   TouchableOpacity,
+  ActivityIndicator,
   Platform,
   ImageSourcePropType,
 } from 'react-native';
@@ -45,6 +46,7 @@ export const BrandSplashScreen: React.FC<BrandSplashScreenProps> = ({
   const insets = useSafeAreaInsets();
   const { isBangla } = useLanguage();
   const isExitingRef = useRef(false);
+  const [isExiting, setIsExiting] = useState(false);
 
   // Exit transition animators (smooth cinematic dissolve)
   const exitFadeAnim = useRef(new Animated.Value(1)).current;
@@ -121,11 +123,12 @@ export const BrandSplashScreen: React.FC<BrandSplashScreenProps> = ({
         }),
       ]),
     ]).start();
-  }, []);
+  }, [heroFadeAnim, heroScaleAnim, bottomDockAnim]);
 
   const triggerSmoothExit = (callback?: () => void) => {
-    if (isExitingRef.current) return;
+    if (isExitingRef.current || isLoading) return;
     isExitingRef.current = true;
+    setIsExiting(true);
 
     callback?.();
 
@@ -165,7 +168,7 @@ export const BrandSplashScreen: React.FC<BrandSplashScreenProps> = ({
 
   return (
     <Animated.View
-      pointerEvents={isExitingRef.current ? 'none' : 'auto'}
+      pointerEvents={isExiting ? 'none' : 'auto'}
       style={[
         styles.outerContainer,
         {
@@ -237,24 +240,40 @@ export const BrandSplashScreen: React.FC<BrandSplashScreenProps> = ({
             {/* Primary CTA: Get Started - 1:1 Match with Create Account Button */}
             <TouchableOpacity
               onPress={handleGetStarted}
-              style={[styles.primaryCtaBtn, { backgroundColor: '#E34234' }]}
+              disabled={isLoading || isExiting}
+              style={[
+                styles.primaryCtaBtn,
+                { backgroundColor: '#E34234', opacity: isLoading ? 0.78 : 1 },
+              ]}
               activeOpacity={0.88}
               accessibilityRole="button"
               accessibilityLabel={primaryCtaLabel}
+              accessibilityState={{ disabled: isLoading || isExiting, busy: isLoading }}
             >
               <Text style={[styles.primaryCtaText, { color: '#FFFFFF' }]}>{primaryCtaLabel}</Text>
-              <Ionicons name="arrow-forward" size={18} color="#FFFFFF" style={{ marginLeft: 8 }} />
+              {isLoading ? (
+                <ActivityIndicator size="small" color="#FFFFFF" style={{ marginLeft: 8 }} />
+              ) : (
+                <Ionicons
+                  name="arrow-forward"
+                  size={18}
+                  color="#FFFFFF"
+                  style={{ marginLeft: 8 }}
+                />
+              )}
             </TouchableOpacity>
 
             {/* Secondary CTA: Sign In */}
             <TouchableOpacity
               onPress={handleSignIn}
+              disabled={isLoading || isExiting}
               activeOpacity={0.8}
-              style={styles.secondaryCtaBtn}
+              style={[styles.secondaryCtaBtn, isLoading && { opacity: 0.6 }]}
               accessibilityRole="button"
               accessibilityLabel={
                 isBangla ? 'ইতিমধ্যেই অ্যাকাউন্ট আছে? সাইন ইন করুন' : 'Already have an account? Sign In'
               }
+              accessibilityState={{ disabled: isLoading || isExiting }}
             >
               <Text style={styles.secondaryCtaText}>
                 {isBangla

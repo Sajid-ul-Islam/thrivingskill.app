@@ -1,6 +1,4 @@
 import React from 'react';
-
-declare const Buffer: any;
 import { Text, TouchableOpacity, View } from 'react-native';
 import { render, screen, waitFor, act, fireEvent } from '@testing-library/react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';

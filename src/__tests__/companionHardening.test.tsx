@@ -2,10 +2,6 @@ import React from 'react';
 import { fireEvent, render, waitFor } from '@testing-library/react-native';
 import { Image } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-
-const fs = require('fs');
-const path = require('path');
-const packageJson = require('../../package.json');
 import { transformCompanionCourse, transformWpCourse } from '../services/api/transformers';
 import {
   CompanionService,
@@ -28,6 +24,10 @@ import { Env } from '../config/env';
 import { FlashSaleBanner } from '../components/home/FlashSaleBanner';
 import { CourseCard } from '../components/cards/CourseCard';
 import { BrandSplashScreen } from '../components/splash/BrandSplashScreen';
+
+const fs = require('fs');
+const path = require('path');
+const packageJson = require('../../package.json');
 
 jest.mock('../context/ThemeContext', () => ({
   useTheme: () => ({

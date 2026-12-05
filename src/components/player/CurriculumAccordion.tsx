@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, LayoutAnimation } from 'react-native';
+import React, { useState, useEffect } from 'react';
+import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { CourseModule, Lesson } from '../../types';
 import { useTheme } from '../../context/ThemeContext';
@@ -31,18 +31,31 @@ export const CurriculumAccordion: React.FC<CurriculumAccordionProps> = ({
 }) => {
   const { colors } = useTheme();
   const { userProgress } = useLearning();
-  const [expandedModuleIds, setExpandedModuleIds] = useState<string[]>([modules[0]?.id || '']);
+  const firstModuleId = modules[0]?.id || '';
+  const [expandedModuleIds, setExpandedModuleIds] = useState<string[]>(
+    firstModuleId ? [firstModuleId] : []
+  );
+
+  // Expand the first module automatically when curriculum hydrates asynchronously or courseId changes
+  useEffect(() => {
+    if (!firstModuleId) {
+      setExpandedModuleIds([]);
+      return;
+    }
+    setExpandedModuleIds((prev) => (prev.length === 0 ? [firstModuleId] : prev));
+  }, [firstModuleId]);
+
+  useEffect(() => {
+    setExpandedModuleIds(firstModuleId ? [firstModuleId] : []);
+  }, [courseId, firstModuleId]);
 
   const progress = userProgress[courseId];
   const completedLessonIds = progress?.completedLessonIds || [];
 
   const toggleModule = (id: string) => {
-    LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
-    if (expandedModuleIds.includes(id)) {
-      setExpandedModuleIds(expandedModuleIds.filter((mId) => mId !== id));
-    } else {
-      setExpandedModuleIds([...expandedModuleIds, id]);
-    }
+    setExpandedModuleIds((prev) =>
+      prev.includes(id) ? prev.filter((mId) => mId !== id) : [...prev, id]
+    );
   };
 
   return (

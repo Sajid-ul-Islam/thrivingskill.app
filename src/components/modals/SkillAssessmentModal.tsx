@@ -196,7 +196,7 @@ export const SkillAssessmentModal: React.FC<SkillAssessmentModalProps> = ({
   const { colors, isDark } = useTheme();
   const insets = useSafeAreaInsets();
   const { saveAssessmentResult } = useSaaS();
-  const { enrollInCourse, courses } = useLearning();
+  const { courses } = useLearning();
   const { isBangla } = useLanguage();
 
   const [currentIndex, setCurrentIndex] = useState<number>(0);

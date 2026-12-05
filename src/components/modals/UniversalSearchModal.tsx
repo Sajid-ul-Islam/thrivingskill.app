@@ -79,18 +79,27 @@ export const UniversalSearchModal: React.FC<UniversalSearchModalProps> = ({
   const [suggestedEnhancement, setSuggestedEnhancement] = useState<string | null>(null);
 
   useEffect(() => {
+    let active = true;
     const clean = query.trim();
     if (clean.length >= 2) {
-      GeminiNanoService.enhanceSearchQuery(clean).then((res) => {
-        if (res.isExpanded && res.enhanced.toLowerCase() !== clean.toLowerCase()) {
-          setSuggestedEnhancement(res.enhanced);
-        } else {
-          setSuggestedEnhancement(null);
-        }
-      });
+      GeminiNanoService.enhanceSearchQuery(clean)
+        .then((res) => {
+          if (!active) return;
+          if (res.isExpanded && res.enhanced.toLowerCase() !== clean.toLowerCase()) {
+            setSuggestedEnhancement(res.enhanced);
+          } else {
+            setSuggestedEnhancement(null);
+          }
+        })
+        .catch(() => {
+          if (active) setSuggestedEnhancement(null);
+        });
     } else {
       setSuggestedEnhancement(null);
     }
+    return () => {
+      active = false;
+    };
   }, [query]);
 
   const handleApplyEnhancement = () => {
@@ -104,18 +113,21 @@ export const UniversalSearchModal: React.FC<UniversalSearchModalProps> = ({
   const [recentSearches, setRecentSearches] = useState<string[]>([]);
 
   useEffect(() => {
+    let active = true;
     if (visible) {
       AsyncStorage.getItem(RECENT_SEARCHES_KEY)
         .then((val) => {
-          if (val) {
-            try {
-              const parsed = JSON.parse(val);
-              if (Array.isArray(parsed)) setRecentSearches(parsed);
-            } catch {}
-          }
+          if (!active || !val) return;
+          try {
+            const parsed = JSON.parse(val);
+            if (Array.isArray(parsed)) setRecentSearches(parsed);
+          } catch {}
         })
         .catch(() => {});
     }
+    return () => {
+      active = false;
+    };
   }, [visible]);
 
   const saveRecentSearch = async (term: string) => {

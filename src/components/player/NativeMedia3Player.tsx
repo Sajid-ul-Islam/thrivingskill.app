@@ -60,8 +60,8 @@ export const NativeMedia3Player = forwardRef<NativeMedia3PlayerRef, NativeMedia3
 
     const player = useVideoPlayer(sourceUrl, (p) => {
       p.loop = false;
-      p.staysActiveInBackground = true;
-      p.showNowPlayingNotification = true;
+      p.staysActiveInBackground = Boolean(isCommuteMode);
+      p.showNowPlayingNotification = Boolean(isCommuteMode);
       p.playbackRate = playbackSpeed;
       p.play();
     });
@@ -76,8 +76,8 @@ export const NativeMedia3Player = forwardRef<NativeMedia3PlayerRef, NativeMedia3
     // Synchronize background mode and lock-screen metadata
     useEffect(() => {
       if (player) {
-        player.staysActiveInBackground = true;
-        player.showNowPlayingNotification = true;
+        player.staysActiveInBackground = Boolean(isCommuteMode);
+        player.showNowPlayingNotification = Boolean(isCommuteMode);
       }
     }, [player, isCommuteMode]);
 

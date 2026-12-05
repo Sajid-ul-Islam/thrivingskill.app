@@ -1,4 +1,4 @@
-import React, { createContext, useCallback, useContext, useMemo, useRef } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef } from 'react';
 import { Linking } from 'react-native';
 import {
   NavigationContainer,
@@ -348,9 +348,10 @@ export const AppNavigator: React.FC<AppNavigatorProps> = React.memo(function App
 }) {
   const { colors, isDark } = useTheme();
   const { setAuthInitialMode } = useModalActions();
-  const { isAuthenticated, setAuthModalVisible } = useAuth();
+  const { isAuthenticated, isLoading: isAuthLoading, setAuthModalVisible } = useAuth();
   const lastRouteRef = useRef<string>('MainTabs');
   const onRouteChangeRef = useRef(onRouteChange);
+  const initialAuthUrlCheckedRef = useRef(false);
   onRouteChangeRef.current = onRouteChange;
 
   const navTheme = useMemo(() => {
@@ -378,23 +379,36 @@ export const AppNavigator: React.FC<AppNavigatorProps> = React.memo(function App
 
   const handleIncomingAuthUrl = useCallback(
     (url: string) => {
+      if (isAuthLoading) return;
       const parsed = parseAppDeepLink(url);
       if (parsed?.type === 'auth' && !isAuthenticated) {
         setAuthInitialMode(parsed.mode);
         setAuthModalVisible(true);
       }
     },
-    [isAuthenticated, setAuthInitialMode, setAuthModalVisible]
+    [isAuthLoading, isAuthenticated, setAuthInitialMode, setAuthModalVisible]
   );
+
+  // Process cold-start auth deep link once session restore settles, plus warm-start URL events
+  useEffect(() => {
+    if (!isAuthLoading && !initialAuthUrlCheckedRef.current) {
+      initialAuthUrlCheckedRef.current = true;
+      Linking.getInitialURL()
+        .then((url) => {
+          if (url) handleIncomingAuthUrl(url);
+        })
+        .catch(() => {});
+    }
+
+    const sub = Linking.addEventListener('url', ({ url }) => {
+      if (url) handleIncomingAuthUrl(url);
+    });
+    return () => sub.remove();
+  }, [isAuthLoading, handleIncomingAuthUrl]);
 
   const handleReady = useCallback(() => {
     flushPendingNavigation();
-    Linking.getInitialURL()
-      .then((url) => {
-        if (url) handleIncomingAuthUrl(url);
-      })
-      .catch(() => {});
-  }, [handleIncomingAuthUrl]);
+  }, []);
 
   const stackScreenOptions = useMemo(
     () => ({

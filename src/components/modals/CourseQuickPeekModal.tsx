@@ -8,7 +8,7 @@ import {
   ScrollView,
   Image,
   Platform,
-  Dimensions,
+  useWindowDimensions,
 } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useTheme } from '../../context/ThemeContext';
@@ -28,8 +28,6 @@ export interface CourseQuickPeekModalProps {
   onToggleBookmark?: (courseId: string) => void;
 }
 
-const { height: SCREEN_HEIGHT } = Dimensions.get('window');
-
 export const CourseQuickPeekModal: React.FC<CourseQuickPeekModalProps> = ({
   visible,
   course,
@@ -40,6 +38,7 @@ export const CourseQuickPeekModal: React.FC<CourseQuickPeekModalProps> = ({
 }) => {
   const { colors, isDark } = useTheme();
   const { isBangla } = useLanguage();
+  const { height: screenHeight } = useWindowDimensions();
 
   if (!course) return null;
 
@@ -91,6 +90,7 @@ export const CourseQuickPeekModal: React.FC<CourseQuickPeekModalProps> = ({
           style={[
             styles.sheetContainer,
             {
+              maxHeight: screenHeight * 0.88,
               backgroundColor: isDark ? colors.surfaceCard : '#FFFFFF',
               borderColor: isDark ? colors.border : '#E2E8F0',
             },
@@ -412,7 +412,6 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   sheetContainer: {
-    maxHeight: SCREEN_HEIGHT * 0.88,
     borderTopLeftRadius: 28,
     borderTopRightRadius: 28,
     borderWidth: 1,

@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useRef } from 'react';
 import {
   View,
   Text,
@@ -7,7 +7,6 @@ import {
   Image,
   TouchableOpacity,
   Modal,
-  Platform,
   Linking,
 } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -15,8 +14,6 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { UserProfile } from '../../services/api/userService';
 import { Certificate } from '../../types';
 import { triggerHaptic } from '../../utils/haptics';
-import { shape } from '../../theme/shapes';
-import { MIN_TOUCH_TARGET } from '../../theme/typography';
 import { getSafeImageSource } from '../../utils/imageUtils';
 
 export interface FullProfileModalProps {
@@ -57,6 +54,16 @@ export const FullProfileModal: React.FC<FullProfileModalProps> = ({
   onSelectCertificate,
 }) => {
   const insets = useSafeAreaInsets();
+  const editTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (editTimerRef.current) {
+        clearTimeout(editTimerRef.current);
+        editTimerRef.current = null;
+      }
+    };
+  }, []);
 
   if (!visible) return null;
 
@@ -88,8 +95,12 @@ export const FullProfileModal: React.FC<FullProfileModalProps> = ({
   const handleEditPress = () => {
     triggerHaptic('medium');
     onClose();
+    if (editTimerRef.current) {
+      clearTimeout(editTimerRef.current);
+    }
     // Allow sheet to dismiss before presenting settings form
-    setTimeout(() => {
+    editTimerRef.current = setTimeout(() => {
+      editTimerRef.current = null;
       onEditProfile();
     }, 280);
   };

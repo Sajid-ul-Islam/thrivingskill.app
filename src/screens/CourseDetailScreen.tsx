@@ -105,7 +105,7 @@ export const CourseDetailScreen: React.FC<CourseDetailScreenProps> = ({
     return () => {
       isMounted = false;
     };
-  }, [courseId]);
+  }, [courseId, loadCourseDetail]);
 
   const course = getCourseById(courseId);
 
@@ -125,7 +125,7 @@ export const CourseDetailScreen: React.FC<CourseDetailScreenProps> = ({
     if (course?.category) {
       recordCategoryInteraction(course.category);
     }
-  }, [course?.category]);
+  }, [course?.category, recordCategoryInteraction]);
 
   if (!course) {
     return (
@@ -152,7 +152,12 @@ export const CourseDetailScreen: React.FC<CourseDetailScreenProps> = ({
                   : "We couldn't load this course right now. Please try again or return to the catalog."
               }
               primaryActionLabel={isBangla ? 'আবার চেষ্টা করুন' : 'Retry'}
-              onPrimaryAction={() => loadCourseDetail(courseId).catch(() => {})}
+              onPrimaryAction={() => {
+                setLoadingDetail(true);
+                loadCourseDetail(courseId)
+                  .catch(() => {})
+                  .finally(() => setLoadingDetail(false));
+              }}
               secondaryActionLabel={isBangla ? 'ফিরে যান' : 'Go Back'}
               onSecondaryAction={onBack}
             />

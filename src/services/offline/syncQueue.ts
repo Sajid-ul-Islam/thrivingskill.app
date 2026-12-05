@@ -475,16 +475,30 @@ export class SyncQueueManager {
             succeededIds.add(rawMutation.id);
             totalSucceeded++;
           } catch (err: any) {
-            const nextAttempts = (rawMutation.attempts || 0) + 1;
-            const maxAttempts = rawMutation.maxAttempts || 5;
-            const isPermanentClientError =
-              err?.status >= 400 &&
-              err?.status < 500 &&
-              err?.status !== 401 &&
-              err?.status !== 408 &&
-              err?.status !== 429;
+            const status = typeof err?.status === 'number' ? err.status : 0;
+            const isTransientOfflineOrAuth =
+              status === 0 ||
+              status === 401 ||
+              status === 408 ||
+              err?.code === 'NETWORK_ERROR' ||
+              err?.code === 'REQUEST_TIMEOUT';
 
             totalFailed++;
+
+            if (isTransientOfflineOrAuth) {
+              // Preserve offline/timeout/auth-paused mutations without burning retry attempts
+              updatedFailedById.set(rawMutation.id, {
+                ...rawMutation,
+                idempotencyKey,
+                lastError: err?.message || 'Waiting for connectivity or authentication',
+              });
+              break;
+            }
+
+            const nextAttempts = (rawMutation.attempts || 0) + 1;
+            const maxAttempts = rawMutation.maxAttempts || 5;
+            const isPermanentClientError = status >= 400 && status < 500 && status !== 429;
+
             if (nextAttempts < maxAttempts && !isPermanentClientError) {
               updatedFailedById.set(rawMutation.id, {
                 ...rawMutation,
@@ -494,11 +508,6 @@ export class SyncQueueManager {
               });
             } else {
               droppedIds.add(rawMutation.id);
-            }
-
-            // Pause remaining replay on 401 session expiry without discarding subsequent queued mutations
-            if (err?.status === 401) {
-              break;
             }
           }
         }

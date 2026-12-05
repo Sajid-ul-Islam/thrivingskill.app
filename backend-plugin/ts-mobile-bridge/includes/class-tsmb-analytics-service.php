@@ -1719,25 +1719,6 @@ class TSMB_Analytics_Service
             }
         }
 
-        $lp_links = [];
-        if ($has_meta) {
-            $meta_rows = $wpdb->get_results(
-                $wpdb->prepare(
-                    "SELECT order_id, meta_value
-                     FROM {$meta_table}
-                     WHERE order_id IN ({$placeholders})
-                       AND meta_key IN ('_learn_press_order_id', '_lp_order_id')",
-                    ...$ids
-                ),
-                ARRAY_A
-            );
-            if (is_array($meta_rows)) {
-                foreach ($meta_rows as $mr) {
-                    $lp_links[intval($mr['order_id'])] = absint($mr['meta_value']);
-                }
-            }
-        }
-
         $out = [];
         foreach ($rows as $row) {
             $oid        = intval($row['id']);
@@ -1757,7 +1738,6 @@ class TSMB_Analytics_Service
                 'paid_gmt'             => self::is_valid_mysql_datetime($paid_gm) ? $paid_gm : $created_gm,
                 'created_ts'           => self::mysql_gmt_to_ts($created_gm),
                 'paid_ts'              => self::is_valid_mysql_datetime($paid_gm) ? self::mysql_gmt_to_ts($paid_gm) : 0,
-                'lp_order_id'          => intval($lp_links[$oid] ?? 0),
             ];
         }
 
@@ -1821,6 +1801,7 @@ class TSMB_Analytics_Service
                  FROM {$wpdb->posts} p
                  {$date_join}
                  WHERE {$where_sql}
+                 GROUP BY p.ID
                  ORDER BY p.ID ASC
                  LIMIT %d",
                 ...$args
@@ -1844,8 +1825,6 @@ class TSMB_Analytics_Service
                 '_payment_method_title',
                 '_date_paid',
                 '_paid_date',
-                '_learn_press_order_id',
-                '_lp_order_id',
             ]
         );
 
@@ -1919,7 +1898,6 @@ class TSMB_Analytics_Service
                 'paid_gmt'             => $paid_gmt !== '' ? $paid_gmt : $created_gm,
                 'created_ts'           => self::mysql_gmt_to_ts($created_gm),
                 'paid_ts'              => $paid_ts,
-                'lp_order_id'          => intval($m['_learn_press_order_id'] ?? ($m['_lp_order_id'] ?? 0)),
             ];
         }
 
@@ -2651,7 +2629,7 @@ class TSMB_Analytics_Service
                 'completed_learners_all_time'     => $completed_all,
                 'paying_customers_in_period'      => intval($users['paying_customers_in_period'] ?? 0),
                 'account_to_enrolled_percent'     => $site_users > 0 ? round(($enrolled_all / $site_users) * 100.0, 1) : 0.0,
-                'enrolled_to_completed_percent'   => intval($enrollments['completion_rate_percent'] ?? 0),
+                'enrolled_to_completed_percent'   => round(floatval($enrollments['completion_rate_percent'] ?? 0.0), 1),
                 'scope_note'                      => !empty($filters['is_all_time'])
                     ? 'All-time snapshot across site-capable accounts and LearnPress enrollments.'
                     : 'Registrations, active lesson learners, and paying customers reflect the selected period; all-time snapshot totals shown alongside.',

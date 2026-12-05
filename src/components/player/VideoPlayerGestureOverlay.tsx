@@ -113,19 +113,37 @@ export const VideoPlayerGestureOverlay: React.FC<VideoPlayerGestureOverlayProps>
     };
   }, []);
 
+  const dimensionsRef = useRef(dimensions);
+  dimensionsRef.current = dimensions;
+  const isPlayingRef = useRef(isPlaying);
+  isPlayingRef.current = isPlaying;
+  const onRewindRef = useRef(onRewind);
+  onRewindRef.current = onRewind;
+  const onForwardRef = useRef(onForward);
+  onForwardRef.current = onForward;
+
   // Auto-hide controls after 3 seconds of inactivity if playing
   const resetControlsTimer = () => {
-    if (controlsTimeoutRef.current) clearTimeout(controlsTimeoutRef.current);
-    if (isPlaying && !isLocked) {
+    if (controlsTimeoutRef.current) {
+      clearTimeout(controlsTimeoutRef.current);
+      controlsTimeoutRef.current = null;
+    }
+    if (isPlayingRef.current && !isLockedRef.current) {
       controlsTimeoutRef.current = setTimeout(() => {
+        controlsTimeoutRef.current = null;
         setControlsVisible(false);
       }, 3000);
     }
   };
+  const resetControlsTimerRef = useRef(resetControlsTimer);
+  resetControlsTimerRef.current = resetControlsTimer;
 
   useEffect(() => {
     if (controlsVisible && isPlaying && !isLocked) {
-      resetControlsTimer();
+      resetControlsTimerRef.current();
+    } else if (controlsTimeoutRef.current) {
+      clearTimeout(controlsTimeoutRef.current);
+      controlsTimeoutRef.current = null;
     }
   }, [controlsVisible, isPlaying, isLocked]);
 
@@ -140,7 +158,7 @@ export const VideoPlayerGestureOverlay: React.FC<VideoPlayerGestureOverlayProps>
   const triggerDoubleTapSeek = (isLeft: boolean) => {
     triggerHaptic('light');
     if (isLeft) {
-      onRewind(10);
+      onRewindRef.current(10);
       setLeftRippleActive(true);
       leftRippleAnim.setValue(0);
       Animated.sequence([
@@ -154,9 +172,11 @@ export const VideoPlayerGestureOverlay: React.FC<VideoPlayerGestureOverlayProps>
           duration: 350,
           useNativeDriver: true,
         }),
-      ]).start(() => setLeftRippleActive(false));
+      ]).start(({ finished }) => {
+        if (finished) setLeftRippleActive(false);
+      });
     } else {
-      onForward(10);
+      onForwardRef.current(10);
       setRightRippleActive(true);
       rightRippleAnim.setValue(0);
       Animated.sequence([
@@ -170,7 +190,9 @@ export const VideoPlayerGestureOverlay: React.FC<VideoPlayerGestureOverlayProps>
           duration: 350,
           useNativeDriver: true,
         }),
-      ]).start(() => setRightRippleActive(false));
+      ]).start(({ finished }) => {
+        if (finished) setRightRippleActive(false);
+      });
     }
   };
 
@@ -182,7 +204,7 @@ export const VideoPlayerGestureOverlay: React.FC<VideoPlayerGestureOverlayProps>
       },
       onPanResponderGrant: (evt) => {
         const { locationX, locationY } = evt.nativeEvent;
-        const width = dimensions.width || 360;
+        const width = dimensionsRef.current.width || 360;
         const isLeftEdge = locationX < width * 0.35;
         const isRightEdge = locationX > width * 0.65;
 
@@ -200,7 +222,7 @@ export const VideoPlayerGestureOverlay: React.FC<VideoPlayerGestureOverlayProps>
         if (edge === 'none') return;
 
         // Vertical swipe sensitivity: -dy increases value, +dy decreases
-        const height = dimensions.height || 200;
+        const height = dimensionsRef.current.height || 200;
         const deltaPercent = Math.round((-gestureState.dy / height) * 100);
         const newVal = Math.max(0, Math.min(100, initialVal + deltaPercent));
 
@@ -226,7 +248,7 @@ export const VideoPlayerGestureOverlay: React.FC<VideoPlayerGestureOverlayProps>
           // If locked, tapping just pulses the lock indicator / button
           triggerHaptic('light');
           setControlsVisible(true);
-          resetControlsTimer();
+          resetControlsTimerRef.current();
           return;
         }
 
@@ -237,7 +259,7 @@ export const VideoPlayerGestureOverlay: React.FC<VideoPlayerGestureOverlayProps>
             singleTapTimeoutRef.current = null;
           }
           lastTapRef.current = { time: 0, x: 0 };
-          const isLeft = locationX < (dimensions.width || 360) / 2;
+          const isLeft = locationX < (dimensionsRef.current.width || 360) / 2;
           triggerDoubleTapSeek(isLeft);
         } else {
           // First tap recorded, defer single tap toggle to distinguish from double tap
@@ -245,7 +267,7 @@ export const VideoPlayerGestureOverlay: React.FC<VideoPlayerGestureOverlayProps>
           if (singleTapTimeoutRef.current) clearTimeout(singleTapTimeoutRef.current);
           singleTapTimeoutRef.current = setTimeout(() => {
             setControlsVisible((prev) => !prev);
-            resetControlsTimer();
+            resetControlsTimerRef.current();
           }, 320);
         }
       },

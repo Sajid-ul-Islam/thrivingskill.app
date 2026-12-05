@@ -20,7 +20,7 @@ export class PostsService {
   static async getPosts(params: PostQueryParams = {}): Promise<WpPost[]> {
     const page = params.page || 1;
     const perPage = params.perPage || 6;
-    const cacheKey = `${this.POSTS_CACHE_PREFIX}_p${page}_pp${perPage}_s${params.search || ''}`;
+    const cacheKey = `${this.POSTS_CACHE_PREFIX}_p${page}_pp${perPage}_c${params.category || ''}_s${params.search || ''}`;
 
     if (!params.search) {
       const cached = await CacheManager.get<WpPost[]>(cacheKey);

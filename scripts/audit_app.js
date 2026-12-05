@@ -91,8 +91,10 @@ files.forEach(f => {
     });
   }
 
-  // Check 3: Check for timer leaks
-  if (content.includes('setInterval(') && !content.includes('clearInterval(')) {
+  const isTestFile = f.includes(`${path.sep}__tests__${path.sep}`) || f.includes('/__tests__/');
+
+  // Check 3: Check for timer leaks in runtime code (exclude Jest specs)
+  if (!isTestFile && content.includes('setInterval(') && !content.includes('clearInterval(')) {
     issues.push({ file: f, line: 1, type: 'Potential Timer Leak', msg: 'setInterval used without clearInterval' });
   }
 

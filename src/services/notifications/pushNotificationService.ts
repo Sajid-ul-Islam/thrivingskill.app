@@ -574,7 +574,7 @@ export class PushNotificationService {
             trigger: null, // null delivers immediately into status bar tray
           });
         }
-      } catch (nativeErr) {
+      } catch {
         // Gracefully catch if native module is unavailable
       }
     }

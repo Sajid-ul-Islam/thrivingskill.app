@@ -8,7 +8,6 @@ import {
   TouchableOpacity,
   Linking,
   TextInput,
-  Platform,
 } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -19,7 +18,7 @@ import { useFeedback } from '../../context/FeedbackContext';
 import { useAuth } from '../../context/AuthContext';
 import { useLearning } from '../../context/LearningContext';
 import { shape } from '../../theme/shapes';
-import { typography, MIN_TOUCH_TARGET } from '../../theme/typography';
+import { MIN_TOUCH_TARGET } from '../../theme/typography';
 import { SpringPressable } from '../common/SpringPressable';
 import { triggerHaptic } from '../../utils/haptics';
 import { SiteNavigationService, EbookItem } from '../../services/site/siteNavigationService';

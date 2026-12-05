@@ -141,7 +141,7 @@ export const ModernBanner: React.FC<ModernBannerProps> = ({
         }),
       ]).start();
     }
-  }, [banner?.id, heightAnim, opacityAnim]);
+  }, [banner, heightAnim, opacityAnim]);
 
   if (!banner) return null;
 
@@ -155,7 +155,9 @@ export const ModernBanner: React.FC<ModernBannerProps> = ({
       toValue: 0,
       duration: 150,
       useNativeDriver: false,
-    }).start(() => onDismiss());
+    }).start(({ finished }) => {
+      if (finished) onDismiss();
+    });
   };
 
   const handleAction = () => {

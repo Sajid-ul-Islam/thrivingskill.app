@@ -15,6 +15,7 @@ import { CompanionService } from '../services/api/companionService';
 import { Endpoints } from '../services/api/endpoints';
 import { SyncQueueManager } from '../services/offline/syncQueue';
 import { AnalyticsService } from '../services/analytics/analyticsService';
+import { SpacedRepetitionService } from '../services/study/spacedRepetitionService';
 import { computeRecommendedCourses } from '../utils/recommendations';
 import { LearningContextType } from './learning/learningContext.types';
 import { buildCertificateRecord } from './learning/learningCatalogData';
@@ -75,9 +76,22 @@ export const LearningProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const [isSyncingOffline, setIsSyncingOffline] = useState<boolean>(false);
 
   const catalogCoursesRef = useRef<Course[]>([]);
+  const activeUserScopeRef = useRef<string>(userScope);
+  const userProgressRef = useRef<Record<string, UserProgress>>(userProgress);
+  const reviewedCourseIdsRef = useRef<string[]>(reviewedCourseIds);
+  const isOfflineRef = useRef<boolean>(isOffline);
   const watchPositionsRef = useRef<Record<string, Record<string, number>>>({});
   const watchSyncTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pendingWatchDeltaRef = useRef<Record<string, Record<string, number>>>({});
+
+  activeUserScopeRef.current = userScope;
+  userProgressRef.current = userProgress;
+  reviewedCourseIdsRef.current = reviewedCourseIds;
+  isOfflineRef.current = isOffline;
+
+  useEffect(() => {
+    SpacedRepetitionService.setUserScope(userScope);
+  }, [userScope]);
 
   useEffect(() => {
     return () => {
@@ -98,16 +112,25 @@ export const LearningProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
   const syncUserEnrollments = useCallback(async (): Promise<string[] | null> => {
     if (!user?.id || !token) return null;
+    const capturedScope = userScope;
 
     const serverLearning = await CompanionService.fetchLearningState();
+    if (activeUserScopeRef.current !== capturedScope) return null;
+
     let pendingMutations: { action: string; payload: any }[] = [];
     try {
-      pendingMutations = await SyncQueueManager.getPendingMutations(userScope);
+      pendingMutations = await SyncQueueManager.getPendingMutations(capturedScope);
     } catch {}
+    if (activeUserScopeRef.current !== capturedScope) return null;
 
     const pendingEnrollIds = new Set(
       pendingMutations
         .filter((m) => m.action === 'ENROLL_COURSE' && m.payload?.id != null)
+        .map((m) => String(m.payload.id))
+    );
+    const pendingCompleteCourseIds = new Set(
+      pendingMutations
+        .filter((m) => m.action === 'COMPLETE_COURSE' && m.payload?.id != null)
         .map((m) => String(m.payload.id))
     );
     const pendingLessonsByCourse: Record<string, string[]> = {};
@@ -155,7 +178,7 @@ export const LearningProvider: React.FC<{ children: React.ReactNode }> = ({ chil
             completedLessonIds: mergedCompletedLessons,
             lastAccessedLessonId: prevProg?.lastAccessedLessonId || firstLessonId,
             lastWatchPositionSeconds: prevProg?.lastWatchPositionSeconds,
-            isCompleted: Boolean(serverProg?.isCompleted),
+            isCompleted: Boolean(serverProg?.isCompleted || pendingCompleteCourseIds.has(cId)),
             hasReviewed: Boolean(
               serverProg?.hasReviewed || serverLearning.reviewedCourseIds.includes(cId)
             ),
@@ -205,6 +228,7 @@ export const LearningProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     }
 
     const serverIds = await CoursesService.fetchEnrolledCourseIdsFromServer();
+    if (activeUserScopeRef.current !== capturedScope) return null;
     if (serverIds === null) return null;
 
     const serverIdSet = new Set(serverIds);
@@ -362,21 +386,26 @@ export const LearningProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       'POST',
       5,
       userScope
-    ).then(async () => {
-      const queueRes = await SyncQueueManager.processQueue(false, userScope);
-      if (queueRes.succeeded > 0) {
-        const pendingAfter = await SyncQueueManager.getPendingMutations(userScope).catch(() => []);
-        const stillQueued = pendingAfter.some(
-          (m) => m.action === 'ENROLL_COURSE' && String(m.payload?.id) === String(courseId)
-        );
-        if (!stillQueued) {
-          AnalyticsService.trackRecommendationConversion(courseId, {
-            conversionType: 'free_enrollment_confirmed',
-            learnerId: user?.id ? String(user.id) : null,
-          });
+    )
+      .then(async () => {
+        if (isOfflineRef.current) return;
+        const queueRes = await SyncQueueManager.processQueue(false, userScope);
+        if (queueRes.succeeded > 0) {
+          const pendingAfter = await SyncQueueManager.getPendingMutations(userScope).catch(
+            () => []
+          );
+          const stillQueued = pendingAfter.some(
+            (m) => m.action === 'ENROLL_COURSE' && String(m.payload?.id) === String(courseId)
+          );
+          if (!stillQueued) {
+            AnalyticsService.trackRecommendationConversion(courseId, {
+              conversionType: 'free_enrollment_confirmed',
+              learnerId: user?.id ? String(user.id) : null,
+            });
+          }
         }
-      }
-    });
+      })
+      .catch(() => {});
   };
 
   /**
@@ -432,52 +461,47 @@ export const LearningProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     const isPaidCourse = Boolean(
       (course.priceBdt && course.priceBdt > 0) || (course.price && course.price > 0)
     );
-    let didCompleteLesson = false;
-    let isCourseCompleted = false;
 
-    setUserProgress((prev) => {
-      const existing = prev[courseId];
-      // Prevent watching/completing a free-preview lesson from fabricating a paid enrollment entry
-      if (!existing && isPaidCourse && !canBypassCourseLocks) {
-        return prev;
-      }
+    const prevProgress = userProgressRef.current;
+    const existing = prevProgress[courseId];
+    // Prevent watching/completing a free-preview lesson from fabricating a paid enrollment entry
+    if (!existing && isPaidCourse && !canBypassCourseLocks) {
+      return;
+    }
 
-      const current = existing || {
-        courseId,
-        enrolledDate: new Date().toISOString().split('T')[0],
-        completedLessonIds: [],
+    const current = existing || {
+      courseId,
+      enrolledDate: new Date().toISOString().split('T')[0],
+      completedLessonIds: [],
+      lastAccessedLessonId: lessonId,
+      isCompleted: false,
+    };
+    if (current.completedLessonIds.includes(lessonId)) return;
+
+    const newCompleted = [...current.completedLessonIds, lessonId];
+    const totalLessons = course.modules?.reduce((acc, m) => acc + (m.lessons?.length || 0), 0) || 0;
+    const isCourseCompleted = totalLessons > 0 && newCompleted.length >= totalLessons;
+    const userHasReviewed =
+      reviewedCourseIdsRef.current.includes(courseId) || !!current.hasReviewed;
+
+    const updated: Record<string, UserProgress> = {
+      ...prevProgress,
+      [courseId]: {
+        ...current,
+        completedLessonIds: newCompleted,
         lastAccessedLessonId: lessonId,
-        isCompleted: false,
-      };
-      if (current.completedLessonIds.includes(lessonId)) return prev;
+        isCompleted: isCourseCompleted,
+        hasReviewed: userHasReviewed,
+        completedDate: isCourseCompleted
+          ? current.completedDate || new Date().toISOString().split('T')[0]
+          : current.completedDate,
+        certificateId: current.certificateId,
+      },
+    };
 
-      didCompleteLesson = true;
-      const newCompleted = [...current.completedLessonIds, lessonId];
-      const totalLessons =
-        course.modules?.reduce((acc, m) => acc + (m.lessons?.length || 0), 0) || 0;
-      isCourseCompleted = totalLessons > 0 && newCompleted.length >= totalLessons;
-      const userHasReviewed = reviewedCourseIds.includes(courseId) || !!current.hasReviewed;
-
-      const updated = {
-        ...prev,
-        [courseId]: {
-          ...current,
-          completedLessonIds: newCompleted,
-          lastAccessedLessonId: lessonId,
-          isCompleted: isCourseCompleted,
-          hasReviewed: userHasReviewed,
-          completedDate: isCourseCompleted
-            ? current.completedDate || new Date().toISOString().split('T')[0]
-            : current.completedDate,
-          certificateId: current.certificateId,
-        },
-      };
-
-      persistUserLearningKey(LEARNING_STORAGE_KEYS.PROGRESS, userScope, updated);
-      return updated;
-    });
-
-    if (!didCompleteLesson) return;
+    userProgressRef.current = updated;
+    setUserProgress(updated);
+    persistUserLearningKey(LEARNING_STORAGE_KEYS.PROGRESS, userScope, updated);
 
     SyncQueueManager.enqueue(
       'COMPLETE_LESSON',
@@ -501,6 +525,7 @@ export const LearningProvider: React.FC<{ children: React.ReactNode }> = ({ chil
             userScope
           );
         }
+        if (isOfflineRef.current) return;
         const res = await SyncQueueManager.processQueue(false, userScope).catch(() => null);
         if (isCourseCompleted && res && res.succeeded > 0 && user?.id && token) {
           await syncUserEnrollments().catch(() => null);

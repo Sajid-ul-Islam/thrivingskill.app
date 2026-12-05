@@ -408,6 +408,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = React.memo(function HomeScr
     isLoadingCourses,
     coursesError,
     refreshCourses,
+    setSelectedCategory,
     setSearchQuery,
     userProgress,
     bookmarks,
@@ -438,6 +439,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = React.memo(function HomeScr
     userProgress,
     getCourseProgressPercentage,
     getRecommendedCourses,
+    setSelectedCategory,
     setSearchQuery,
     isBangla,
     streakDays,
@@ -532,8 +534,9 @@ export const HomeScreen: React.FC<HomeScreenProps> = React.memo(function HomeScr
               onPress={() => onOpenSearch && onOpenSearch()}
               onSelectTag={(query) => {
                 recordSearchKeyword(query);
+                setSelectedCategory('all');
                 setSearchQuery(query);
-                if (onOpenSearch) onOpenSearch();
+                onNavigateTab('Courses');
               }}
             />
           );
@@ -541,11 +544,13 @@ export const HomeScreen: React.FC<HomeScreenProps> = React.memo(function HomeScr
           return (
             <HomeQuickNavPills
               onOpenCareerTrack={() => {
-                setSearchQuery('career-track');
+                setSearchQuery('');
+                setSelectedCategory('career-track');
                 onNavigateTab('Courses');
               }}
               onOpenThriveGen={() => {
-                setSearchQuery('thrive-gen');
+                setSearchQuery('');
+                setSelectedCategory('thrive-gen');
                 onNavigateTab('Courses');
               }}
               onOpenBundles={dashboard.handleViewAllBundles}
@@ -598,7 +603,8 @@ export const HomeScreen: React.FC<HomeScreenProps> = React.memo(function HomeScr
             <ThriveGenHub
               onSelectCourse={dashboard.handleSelectThriveGenCourse}
               onExploreAllThriveGen={() => {
-                setSearchQuery('thrive-gen');
+                setSearchQuery('');
+                setSelectedCategory('thrive-gen');
                 onNavigateTab('Courses');
               }}
             />
@@ -731,6 +737,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = React.memo(function HomeScr
       onNavigateTab,
       onOpenSearch,
       recordSearchKeyword,
+      setSelectedCategory,
       setSearchQuery,
       onOpenSubscription,
       banners,

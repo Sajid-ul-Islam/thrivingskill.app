@@ -64,8 +64,10 @@ export const QuizPlayerModal: React.FC<QuizPlayerModalProps> = ({
   const [timeLeft, setTimeLeft] = useState(120); // 2 minutes
 
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const propQuestionsRef = useRef(propQuestions);
+  propQuestionsRef.current = propQuestions;
 
-  // Initialize and load quiz questions
+  // Initialize and load quiz questions (keyed on [visible, quizId] so parent re-renders never reset progress)
   useEffect(() => {
     let isMounted = true;
 
@@ -83,8 +85,9 @@ export const QuizPlayerModal: React.FC<QuizPlayerModalProps> = ({
     setTimeLeft(120);
 
     // 1. If explicit questions are supplied, use them immediately
-    if (propQuestions && propQuestions.length > 0) {
-      setActiveQuestions(propQuestions);
+    const initialQuestions = propQuestionsRef.current;
+    if (initialQuestions && initialQuestions.length > 0) {
+      setActiveQuestions(initialQuestions);
       setIsLiveLearnPressQuiz(false);
       setIsLoadingQuiz(false);
       return;
@@ -191,7 +194,7 @@ export const QuizPlayerModal: React.FC<QuizPlayerModalProps> = ({
         timerRef.current = null;
       }
     };
-  }, [visible, quizId, courseTitle, courseCategory, isBangla, propQuestions]);
+  }, [visible, quizId, courseTitle, courseCategory, isBangla]);
 
   // Countdown timer with proper unmount hygiene
   useEffect(() => {
@@ -272,16 +275,18 @@ export const QuizPlayerModal: React.FC<QuizPlayerModalProps> = ({
       });
       if (onPassed) onPassed();
     }
-    if (quizId) {
+    if (score >= 70 && quizId && isLiveLearnPressQuiz) {
       LessonsService.finishQuiz(quizId).catch((err) => {
         console.log('[QuizPlayerModal] LearnPress background quiz sync:', err?.message || err);
       });
     }
   };
+  const handleSubmitRef = useRef(handleSubmit);
+  handleSubmitRef.current = handleSubmit;
 
   useEffect(() => {
     if (visible && !isSubmitted && timeLeft === 0 && activeQuestions.length > 0) {
-      handleSubmit();
+      handleSubmitRef.current();
     }
   }, [visible, isSubmitted, timeLeft, activeQuestions.length]);
 

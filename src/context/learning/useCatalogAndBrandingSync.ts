@@ -101,14 +101,11 @@ export function useCatalogAndBrandingSync(
 
   const loadWordPressData = useCallback(
     async (forceRefresh: boolean = false, silent: boolean = false) => {
-      setCourses((current) => {
-        if (current.length === 0 && !silent) {
-          setIsLoadingCourses(true);
-        } else {
-          setIsBackgroundSyncing(true);
-        }
-        return current;
-      });
+      if (coursesRef.current.length === 0 && !silent) {
+        setIsLoadingCourses(true);
+      } else {
+        setIsBackgroundSyncing(true);
+      }
       setCoursesError(null);
 
       try {
@@ -153,11 +150,8 @@ export function useCatalogAndBrandingSync(
           console.warn('Error fetching WordPress backend data:', err);
         }
       } finally {
-        if (!silent) {
-          setIsLoadingCourses(false);
-        } else {
-          setIsBackgroundSyncing(false);
-        }
+        setIsLoadingCourses(false);
+        setIsBackgroundSyncing(false);
       }
     },
     []

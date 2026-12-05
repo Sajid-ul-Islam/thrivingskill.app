@@ -209,11 +209,10 @@ class TSMB_Lifecycle
             'tsmb_support_helpline',
             'tsmb_registered_push_tokens',
             'tsmb_feed_cache_ver',
-            'tsmb_sms_gateway_url',
-            'tsmb_sms_api_key',
-            'tsmb_sms_sender_id',
             'tsmb_android_sha256_fingerprints',
             'tsmb_trust_proxy_headers',
+            'tsmb_trusted_proxy_header',
+            'tsmb_trusted_proxy_ips',
             self::DB_VERSION_OPTION,
         ];
 
@@ -224,12 +223,14 @@ class TSMB_Lifecycle
         delete_transient('tsmb_mobile_feed_v1');
 
         $like_transient = $wpdb->esc_like('_transient_tsmb_') . '%';
-        $like_timeout = $wpdb->esc_like('_transient_timeout_tsmb_') . '%';
+        $like_timeout   = $wpdb->esc_like('_transient_timeout_tsmb_') . '%';
+        $like_cert      = $wpdb->esc_like('tsmb_cert_') . '%';
         $wpdb->query(
             $wpdb->prepare(
-                "DELETE FROM {$wpdb->options} WHERE option_name LIKE %s OR option_name LIKE %s",
+                "DELETE FROM {$wpdb->options} WHERE option_name LIKE %s OR option_name LIKE %s OR option_name LIKE %s",
                 $like_transient,
-                $like_timeout
+                $like_timeout,
+                $like_cert
             )
         );
 
@@ -377,6 +378,25 @@ class TSMB_Security
         }
 
         $token_uid = absint($payload['sub'] ?? ($payload['data']['user']['id'] ?? 0));
+        // For TSMB-issued JWTs, token version (`ver`) is authoritative so a password reset
+        // followed by a same-second login does not erroneously reject the brand-new token.
+        if (($payload['iss'] ?? '') === self::JWT_ISSUER && $token_uid > 0 && isset($payload['ver'])) {
+            $token_ver   = intval($payload['ver']);
+            $current_ver = self::get_user_token_version($token_uid);
+            if ($token_ver !== $current_ver) {
+                return true;
+            }
+            $parts = explode('.', $jwt);
+            if (count($parts) === 3) {
+                $expected_sig = self::base64url_encode(
+                    hash_hmac('sha256', $parts[0] . '.' . $parts[1], wp_salt('auth'), true)
+                );
+                if (hash_equals($expected_sig, $parts[2])) {
+                    return false;
+                }
+            }
+        }
+
         $token_iat = intval($payload['iat'] ?? 0);
         if ($token_uid > 0 && $token_iat > 0) {
             $revoked_before = intval(get_user_meta($token_uid, 'tsmb_tokens_revoked_before', true));
@@ -1436,13 +1456,14 @@ class TSMB_Rest_API
                 $query->the_post();
                 $post_id = intval(get_the_ID());
 
-                $price         = get_post_meta($post_id, '_lp_price', true);
                 $regular_price = get_post_meta($post_id, '_lp_regular_price', true);
                 $duration      = get_post_meta($post_id, '_lp_duration', true);
                 $level         = get_post_meta($post_id, '_lp_level', true);
 
-                $bdt_price    = is_numeric($price) ? floatval($price) : 0.0;
-                $origin_price = is_numeric($regular_price) ? floatval($regular_price) : $bdt_price;
+                $bdt_price    = self::get_course_catalog_price($post_id);
+                $origin_price = is_numeric($regular_price) && floatval($regular_price) > 0
+                    ? floatval($regular_price)
+                    : $bdt_price;
 
                 $thumb_url = get_the_post_thumbnail_url($post_id, 'medium_large');
                 if ($thumb_url) {
@@ -2286,13 +2307,7 @@ class TSMB_Rest_API
             return false;
         }
 
-        $price = floatval(get_post_meta($course_id, '_lp_price', true));
-        if ($price <= 0 && function_exists('learn_press_get_course')) {
-            $lp_course = learn_press_get_course($course_id);
-            if ($lp_course && method_exists($lp_course, 'get_price')) {
-                $price = floatval($lp_course->get_price());
-            }
-        }
+        $price = self::get_course_catalog_price($course_id);
 
         if ($price <= 0) {
             return true;
@@ -2605,7 +2620,13 @@ class TSMB_Rest_API
 
         if (!wp_check_password($otp, (string) $record['otp_hash'])) {
             $record['attempts'] = $attempts;
-            set_transient($pending_key, $record, 15 * MINUTE_IN_SECONDS);
+            $created_at    = intval($record['created_at'] ?? time());
+            $remaining_ttl = ($created_at + 15 * MINUTE_IN_SECONDS) - time();
+            if ($remaining_ttl <= 0) {
+                delete_transient($pending_key);
+            } else {
+                set_transient($pending_key, $record, $remaining_ttl);
+            }
             return new WP_Error(
                 'verification_failed',
                 __('The verification code is invalid or has expired.', 'ts-mobile-bridge'),
@@ -2684,6 +2705,14 @@ class TSMB_Rest_API
 
     public static function resend_registration($request)
     {
+        if (!get_option('users_can_register')) {
+            return new WP_Error(
+                'registration_disabled',
+                __('User registration is currently disabled on this site.', 'ts-mobile-bridge'),
+                ['status' => 403]
+            );
+        }
+
         $client_ip = TSMB_Security::get_client_ip();
         $ip_limit  = TSMB_Security::consume_rate_limit('resend_reg_ip', $client_ip, 5, 15 * MINUTE_IN_SECONDS);
         if (is_wp_error($ip_limit)) {
@@ -2715,19 +2744,21 @@ class TSMB_Rest_API
 
         if (!is_array($record) || empty($record['email']) || email_exists($email)) {
             TSMB_Security::pad_mail_timing($timing_start, false);
-            return new WP_Error(
-                'no_pending_registration',
-                __('No pending registration found for this email address or the code has expired. Please register again.', 'ts-mobile-bridge'),
-                ['status' => 400]
-            );
+            return rest_ensure_response([
+                'status'     => 'success',
+                'code'       => 200,
+                'message'    => __('If a pending verification exists for this email address, a new code has been sent.', 'ts-mobile-bridge'),
+                'expires_in' => 900,
+            ]);
         }
 
         // Generate fresh OTP
         $otp      = TSMB_Security::generate_numeric_otp(6);
         $otp_hash = wp_hash_password($otp);
 
-        $record['otp_hash'] = $otp_hash;
-        $record['attempts'] = 0; // Reset attempts for new code
+        $record['otp_hash']   = $otp_hash;
+        $record['attempts']   = 0; // Reset attempts for new code
+        $record['created_at'] = time();
         set_transient($pending_key, $record, 15 * MINUTE_IN_SECONDS);
 
         $subject = __('Verify your Thriving Skills account (Resend)', 'ts-mobile-bridge');
@@ -3306,6 +3337,30 @@ class TSMB_Rest_API
                 $ids[] = $pid;
             }
         }
+
+        if (empty($ids)) {
+            global $wpdb;
+            if (isset($wpdb) && !empty($wpdb->comments)) {
+                $raw_ids = $wpdb->get_col(
+                    $wpdb->prepare(
+                        "SELECT DISTINCT comment_post_ID
+                         FROM {$wpdb->comments}
+                         WHERE user_id = %d
+                           AND comment_type IN ('review', 'lp_review')
+                           AND comment_approved NOT IN ('trash', 'post-trashed', 'spam')
+                         LIMIT 200",
+                        $user_id
+                    )
+                );
+                foreach ((array) $raw_ids as $raw_pid) {
+                    $pid = intval($raw_pid);
+                    if ($pid > 0) {
+                        $ids[] = $pid;
+                    }
+                }
+            }
+        }
+
         return array_values(array_unique($ids));
     }
 
@@ -3401,7 +3456,7 @@ class TSMB_Rest_API
                 'user_id'   => $user_id,
                 'course_id' => $course_id,
                 'cert_id'   => $lp_cert_id,
-            ]);
+            ], false);
             $cert_slug        = trim((string) get_option('learn_press_lp_cert_slug', 'certificates'), '/');
             $verification_url = home_url('/' . ($cert_slug !== '' ? $cert_slug : 'certificates') . '/' . $credential_id . '/');
         } else {
@@ -3429,7 +3484,7 @@ class TSMB_Rest_API
                 'review_id'        => (string) ($review['id'] ?? ''),
                 'verification_url' => $verification_url,
                 'issued_at'        => time(),
-            ]);
+            ], false);
         } else {
             $issue_date = (string) ($existing_record['issue_date'] ?? $issue_date);
         }
@@ -4726,6 +4781,16 @@ class TSMB_Admin
             update_option('tsmb_splash_end', '');
             update_option('tsmb_splash_version', substr(hash('sha256', 'reset_' . microtime(true)), 0, 12));
             add_settings_error('tsmb_notices', 'splash_reset', 'Splash poster reset to bundled app default.', 'updated');
+            return;
+        }
+
+        if (isset($_POST['purge_cache']) && !isset($_POST['tsmb_save_settings'])) {
+            check_admin_referer('tsmb_save_settings_nonce');
+            if (!current_user_can('manage_options')) {
+                return;
+            }
+            TSMB_Rest_API::clear_feed_cache();
+            add_settings_error('tsmb_notices', 'cache_purged', 'Mobile feed cache purged successfully!', 'updated');
             return;
         }
 

@@ -881,6 +881,7 @@ export const LessonVideoContainer: React.FC<LessonVideoContainerProps> = ({
           >
             {isDirectStream && activeVideoUrl ? (
               <NativeMedia3Player
+                key={`native-${currentLesson.id}-${webViewReloadKey}`}
                 ref={nativePlayerRef}
                 sourceUrl={activeVideoUrl}
                 title={currentLesson.title}
@@ -956,7 +957,9 @@ export const LessonVideoContainer: React.FC<LessonVideoContainerProps> = ({
                   onPress={() => {
                     triggerHaptic('light');
                     setWebViewError(null);
-                    setIsWebViewLoading(true);
+                    if (!isDirectStream) {
+                      setIsWebViewLoading(true);
+                    }
                     setWebViewReloadKey((k) => k + 1);
                   }}
                   accessibilityRole="button"

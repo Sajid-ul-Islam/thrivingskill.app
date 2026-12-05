@@ -275,6 +275,7 @@ class TSMB_Analytics_Admin
             <h2 class="nav-tab-wrapper" style="margin-bottom:16px;">
                 <a href="?page=thriving-skills-app&tab=broadcast" class="nav-tab">1-Click Push Broadcast</a>
                 <a href="?page=thriving-skills-app&tab=banners" class="nav-tab">Hero Slides &amp; Banners</a>
+                <a href="?page=thriving-skills-app&tab=splash" class="nav-tab">Splash Poster</a>
                 <a href="?page=thriving-skills-app&tab=flash" class="nav-tab">Flash Sale &amp; Countdown</a>
                 <a href="?page=thriving-skills-app&tab=chips" class="nav-tab">Trending Search &amp; Support</a>
                 <a href="?page=thriving-skills-app&tab=version" class="nav-tab">App Version &amp; Security</a>
@@ -787,8 +788,9 @@ class TSMB_Analytics_Admin
 
     private static function escape_csv_cell(string $value): string
     {
-        $clean = str_replace(["\r", "\n"], ' ', $value);
-        if ($clean !== '' && in_array($clean[0], ['=', '+', '-', '@'], true)) {
+        $clean   = str_replace(["\r", "\n"], ' ', $value);
+        $trimmed = ltrim($clean, " \t");
+        if ($clean !== '' && (in_array($clean[0], ['=', '+', '-', '@', "\t"], true) || ($trimmed !== '' && in_array($trimmed[0], ['=', '+', '-', '@'], true)))) {
             return "'" . $clean;
         }
         return $clean;

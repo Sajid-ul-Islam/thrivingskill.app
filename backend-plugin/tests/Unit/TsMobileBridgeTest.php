@@ -1160,4 +1160,39 @@ final class TsMobileBridgeTest extends TestCase
         $this->assertSame(2, TSMB_Test_State::$lp_query_count);
         $this->assertSame(2, TSMB_Test_State::$wc_query_count);
     }
+
+    public function test_same_second_password_reset_relogin_accepts_new_tsmb_token_and_rejects_old(): void
+    {
+        $uid = wp_insert_user(['user_login' => 'reset_user', 'user_email' => 'reset@example.com']);
+        $oldToken = TSMB_Security::issue_bearer_token($uid);
+
+        // Password reset revokes prior tokens and sets tsmb_tokens_revoked_before = time()
+        TSMB_Security::revoke_user_tokens($uid);
+        // Immediate re-login within the exact same second issues a fresh token with incremented `ver`
+        $newToken = TSMB_Security::issue_bearer_token($uid);
+
+        $_SERVER['HTTP_AUTHORIZATION'] = 'Bearer ' . $oldToken;
+        $this->assertTrue(TSMB_Security::is_bearer_token_revoked());
+        $this->assertSame(0, TSMB_Security::determine_current_user(0));
+
+        $_SERVER['HTTP_AUTHORIZATION'] = 'Bearer ' . $newToken;
+        $this->assertFalse(TSMB_Security::is_bearer_token_revoked());
+        $this->assertSame($uid, TSMB_Security::determine_current_user(0));
+
+        unset($_SERVER['HTTP_AUTHORIZATION']);
+    }
+
+    public function test_resend_registration_enforces_registration_gate_and_avoids_email_enumeration(): void
+    {
+        update_option('users_can_register', 0);
+        $disabledRes = TSMB_Rest_API::resend_registration(new WP_REST_Request(['email' => 'nobody@example.com']));
+        $this->assertInstanceOf(WP_Error::class, $disabledRes);
+        $this->assertSame('registration_disabled', $disabledRes->get_error_code());
+
+        update_option('users_can_register', 1);
+        $uniformRes = TSMB_Rest_API::resend_registration(new WP_REST_Request(['email' => 'unregistered@example.com']));
+        $this->assertInstanceOf(WP_REST_Response::class, $uniformRes);
+        $this->assertSame(200, $uniformRes->get_data()['code']);
+        $this->assertSame('success', $uniformRes->get_data()['status']);
+    }
 }

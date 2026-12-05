@@ -2,9 +2,6 @@ import React from 'react';
 import { Image } from 'react-native';
 import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-
-const fs = require('fs');
-const path = require('path');
 import { BrandSplashScreen } from '../components/splash/BrandSplashScreen';
 import {
   DEFAULT_SPLASH_BG_COLOR,
@@ -15,6 +12,9 @@ import {
   resetSplashCacheState,
   syncRemoteSplashCampaign,
 } from '../services/splash/splashCacheService';
+
+const fs = require('fs');
+const path = require('path');
 
 jest.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),

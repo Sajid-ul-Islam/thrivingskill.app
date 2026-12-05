@@ -3,8 +3,6 @@ name: Layer 2 — Staging Integration & E2E Journey
 on:
   push:
     branches: [ master ]
-    tags:
-      - 'v*.*.*'
   schedule:
     - cron: '0 3 * * 1' # Weekly Monday 03:00 UTC health verification
   workflow_dispatch:
@@ -21,7 +19,7 @@ on:
         type: boolean
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: staging-e2e-${{ github.ref }}
   cancel-in-progress: true
 
 permissions:
@@ -40,18 +38,9 @@ jobs:
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 22
-          cache: 'npm'
 
-      - name: Install dependencies (for version & runtime verification)
-        run: npm ci
-
-      - name: Enforce Release Version & Tag Parity
-        run: |
-          if [ "${GITHUB_REF_TYPE}" = "tag" ]; then
-            node scripts/sync_version.js --check --tag "${GITHUB_REF_NAME}"
-          else
-            npm run version:check
-          fi
+      - name: Enforce Release Version Parity
+        run: node scripts/sync_version.js --check
 
       - name: Run Layer 2 Staging Integration & Journey Checks
         env:

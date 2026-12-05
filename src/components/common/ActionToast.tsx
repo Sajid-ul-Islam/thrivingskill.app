@@ -74,6 +74,10 @@ const TOAST_THEME: Record<
 export const ActionToast: React.FC<ActionToastProps> = ({ toast, onDismiss, bottomOffset }) => {
   const insets = useSafeAreaInsets();
   const isTop = toast?.position === 'top';
+  const isTopRef = useRef(isTop);
+  isTopRef.current = isTop;
+  const onDismissRef = useRef(onDismiss);
+  onDismissRef.current = onDismiss;
 
   const translateYAnim = useRef(new Animated.Value(isTop ? -40 : 40)).current;
   const opacityAnim = useRef(new Animated.Value(0)).current;
@@ -88,23 +92,26 @@ export const ActionToast: React.FC<ActionToastProps> = ({ toast, onDismiss, bott
       },
       onPanResponderMove: (_, gestureState) => {
         // Drag in the dismissal direction
-        if (isTop && gestureState.dy < 0) {
+        if (isTopRef.current && gestureState.dy < 0) {
           translateYAnim.setValue(gestureState.dy);
-        } else if (!isTop && gestureState.dy > 0) {
+        } else if (!isTopRef.current && gestureState.dy > 0) {
           translateYAnim.setValue(gestureState.dy);
         }
       },
       onPanResponderRelease: (_, gestureState) => {
         const threshold = 35;
-        const shouldDismiss = isTop ? gestureState.dy < -threshold : gestureState.dy > threshold;
+        const top = isTopRef.current;
+        const shouldDismiss = top ? gestureState.dy < -threshold : gestureState.dy > threshold;
 
         if (shouldDismiss) {
           triggerHaptic('light');
           Animated.timing(translateYAnim, {
-            toValue: isTop ? -100 : 100,
+            toValue: top ? -100 : 100,
             duration: 150,
             useNativeDriver: true,
-          }).start(() => onDismiss());
+          }).start(({ finished }) => {
+            if (finished) onDismissRef.current();
+          });
         } else {
           // Snap back
           Animated.spring(translateYAnim, {
@@ -118,8 +125,9 @@ export const ActionToast: React.FC<ActionToastProps> = ({ toast, onDismiss, bott
     })
   ).current;
 
+  const toastId = toast?.id;
   useEffect(() => {
-    if (!toast) return;
+    if (!toastId) return;
 
     translateYAnim.setValue(isTop ? -32 : 32);
     opacityAnim.setValue(0);
@@ -144,7 +152,7 @@ export const ActionToast: React.FC<ActionToastProps> = ({ toast, onDismiss, bott
         useNativeDriver: true,
       }),
     ]).start();
-  }, [toast?.id, isTop, opacityAnim, scaleAnim, translateYAnim]);
+  }, [toastId, isTop, opacityAnim, scaleAnim, translateYAnim]);
 
   if (!toast) return null;
 
@@ -165,7 +173,9 @@ export const ActionToast: React.FC<ActionToastProps> = ({ toast, onDismiss, bott
       toValue: 0,
       duration: 150,
       useNativeDriver: true,
-    }).start(() => onDismiss());
+    }).start(({ finished }) => {
+      if (finished) onDismissRef.current();
+    });
   };
 
   return (

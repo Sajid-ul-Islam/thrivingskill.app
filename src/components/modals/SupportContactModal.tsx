@@ -13,7 +13,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '../../context/ThemeContext';
 import { useLanguage } from '../../context/LanguageContext';
-import { useFeedback } from '../../context/FeedbackContext';
+import { useFeedbackActions } from '../../context/FeedbackContext';
 import { useAuth } from '../../context/AuthContext';
 import { useLearning } from '../../context/LearningContext';
 import {
@@ -47,11 +47,17 @@ export const SupportContactModal: React.FC<SupportContactModalProps> = ({
 }) => {
   const { colors } = useTheme();
   const { isBangla } = useLanguage();
-  const { showToast } = useFeedback();
+  const { showToast } = useFeedbackActions();
   const { isAuthenticated, user, setAuthModalVisible } = useAuth();
   const { appRemoteConfig } = useLearning();
   const insets = useSafeAreaInsets();
   const [selectedTopic, setSelectedTopic] = useState<CrmInquiryType>(initialInquiryType);
+
+  useEffect(() => {
+    if (visible) {
+      setSelectedTopic(initialInquiryType);
+    }
+  }, [visible, initialInquiryType]);
   const [ticketSubject, setTicketSubject] = useState('');
   const [ticketMessage, setTicketMessage] = useState('');
   const [tickets, setTickets] = useState<SupportTicketRecord[]>([]);

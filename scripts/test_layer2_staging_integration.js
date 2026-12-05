@@ -742,13 +742,28 @@ async function runCourseE2EJourney(discoveredRoutes, lpCourses, feedCourses = []
         method: 'POST',
         headers: authHeaders,
         body: JSON.stringify({ course_id: paidCourse.id }),
+        retry: false,
       });
-      record(
-        'E2E Journey',
-        'Step 4: Paid Course Checkout WebView Handoff',
-        handoffRes.ok && handoffRes.json?.login_url ? 'PASS' : 'FAIL',
-        handoffRes.error || `HTTP ${handoffRes.status}`
-      );
+      if (isAdminUser) {
+        const adminBlocked =
+          handoffRes.status === 403 &&
+          handoffRes.json?.code === 'tsmb_handoff_forbidden_role';
+        record(
+          'E2E Journey',
+          'Step 4: Paid Course Checkout WebView Handoff (Admin Guard)',
+          adminBlocked ? 'PASS' : 'FAIL',
+          adminBlocked
+            ? 'HTTP 403 (tsmb_handoff_forbidden_role — admin browser handoff refused as designed)'
+            : handoffRes.error || `Expected HTTP 403 for admin handoff, received HTTP ${handoffRes.status}`
+        );
+      } else {
+        record(
+          'E2E Journey',
+          'Step 4: Paid Course Checkout WebView Handoff',
+          handoffRes.ok && handoffRes.json?.login_url ? 'PASS' : 'FAIL',
+          handoffRes.error || `HTTP ${handoffRes.status}`
+        );
+      }
     } else {
       record(
         'E2E Journey',

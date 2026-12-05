@@ -21,7 +21,7 @@ import { Endpoints } from '../services/api/endpoints';
 import { SyncQueueManager } from '../services/offline/syncQueue';
 import { SecureStorageService } from '../services/storage/secureStorage';
 import { TelemetryService } from '../services/telemetry/telemetryService';
-import { useFeedback } from './FeedbackContext';
+import { useFeedbackActions } from './FeedbackContext';
 import {
   loginWpUser,
   registerWpUser,
@@ -100,7 +100,7 @@ interface AuthContextType {
 const AuthContext = createContext<AuthContextType>({} as AuthContextType);
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const feedback = useFeedback();
+  const feedback = useFeedbackActions();
   const [user, setUser] = useState<UserProfile | null>(null);
   const [token, setToken] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
@@ -110,6 +110,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const activeSessionRef = useRef<boolean>(false);
   const isHandlingUnauthorizedRef = useRef<boolean>(false);
   const isMountedRef = useRef<boolean>(true);
+  const hasRestoredRef = useRef<boolean>(false);
+  const userRef = useRef<UserProfile | null>(null);
+  const tokenRef = useRef<string | null>(null);
+  userRef.current = user;
+  tokenRef.current = token;
 
   const clearSessionExpiredNotice = useCallback(() => {
     setSessionExpiredNotice(false);
@@ -130,6 +135,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const clearSessionAndPromptLogin = useCallback(
     async (showExpiredFeedback: boolean = true) => {
       activeSessionRef.current = false;
+      userRef.current = null;
+      tokenRef.current = null;
       HttpClient.setAuthToken(null);
       SyncQueueManager.setUserScope('_guest');
       TelemetryService.setUser(null);
@@ -177,6 +184,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, [clearSessionAndPromptLogin]);
 
   useEffect(() => {
+    if (hasRestoredRef.current) return;
+    hasRestoredRef.current = true;
     (async () => {
       try {
         const [savedUser, secureToken] = await Promise.all([
@@ -239,6 +248,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             };
 
             activeSessionRef.current = true;
+            userRef.current = restoredUser;
+            tokenRef.current = candidateToken;
             HttpClient.setAuthToken(candidateToken);
             SyncQueueManager.setUserScope(restoredUser.id ? `_u_${restoredUser.id}` : '_guest');
             TelemetryService.setUser(
@@ -266,7 +277,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             }
 
             if (validationStatus === 'valid') {
-              refreshUserProfile().catch(() => {});
+              authActionsRef.current.refreshUserProfile().catch(() => {});
             }
           } else if (parsedUser) {
             await clearPersistedSession();
@@ -306,6 +317,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     };
     activeSessionRef.current = true;
     isHandlingUnauthorizedRef.current = false;
+    userRef.current = userWithToken;
+    tokenRef.current = userToken;
     setSessionExpiredNotice(false);
     HttpClient.setAuthToken(userToken);
     SyncQueueManager.setUserScope(userWithToken.id ? `_u_${userWithToken.id}` : '_guest');
@@ -342,7 +355,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
    * Auto-syncs any updates customer made on the actual website into the app
    */
   const refreshUserProfile = async (): Promise<UserProfile | null> => {
-    const currentToken = token || (await SecureStorageService.getAuthToken());
+    const currentToken = tokenRef.current || (await SecureStorageService.getAuthToken());
     if (!isValidSessionTokenFormat(currentToken)) return null;
     if (isJwtTokenExpired(currentToken)) {
       await clearSessionAndPromptLogin(true);
@@ -352,19 +365,24 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setIsSyncingProfile(true);
     try {
       const serverUser = await UserService.getCurrentUser();
+      if (!activeSessionRef.current || !isMountedRef.current) {
+        return null;
+      }
       if (serverUser) {
+        const currentUser = userRef.current;
         const mergedUser: UserProfile = {
-          ...user,
+          ...currentUser,
           ...serverUser,
-          phone: serverUser.phone || user?.phone || '',
-          city: serverUser.city || user?.city || '',
-          description: serverUser.description || user?.description || '',
-          avatar: serverUser.avatar || user?.avatar || '',
-          cover_photo: serverUser.cover_photo || user?.cover_photo || '',
-          social: serverUser.social || user?.social,
+          phone: serverUser.phone || currentUser?.phone || '',
+          city: serverUser.city || currentUser?.city || '',
+          description: serverUser.description || currentUser?.description || '',
+          avatar: serverUser.avatar || currentUser?.avatar || '',
+          cover_photo: serverUser.cover_photo || currentUser?.cover_photo || '',
+          social: serverUser.social || currentUser?.social,
           token: currentToken,
         };
         const { token: _omitToken, ...mergedUserWithoutToken } = mergedUser;
+        userRef.current = mergedUser;
         setUser(mergedUser);
         await AsyncStorage.setItem(AUTH_USER_STORAGE_KEY, JSON.stringify(mergedUserWithoutToken));
         return mergedUser;
@@ -382,12 +400,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   // Auto-sync profile from site when app returns to foreground
   useEffect(() => {
     const sub = AppState.addEventListener('change', (nextState) => {
-      if (nextState === 'active' && user) {
-        refreshUserProfile().catch(() => {});
+      if (nextState === 'active' && userRef.current && activeSessionRef.current) {
+        authActionsRef.current.refreshUserProfile().catch(() => {});
       }
     });
     return () => sub.remove();
-  }, [user]);
+  }, []);
 
   /**
    * Updates user profile in app and automatically synchronizes to live website
@@ -396,14 +414,17 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     updates: Partial<UserProfile>,
     syncToServer: boolean = true
   ): Promise<void> => {
-    if (!user) return;
+    const currentUser = userRef.current;
+    const currentToken = tokenRef.current;
+    if (!currentUser) return;
     const updatedUser: UserProfile = {
-      ...user,
+      ...currentUser,
       ...updates,
-      displayName: updates.name || updates.displayName || user.displayName,
-      name: updates.name !== undefined ? updates.name : user.name || user.displayName,
+      displayName: updates.name || updates.displayName || currentUser.displayName,
+      name: updates.name !== undefined ? updates.name : currentUser.name || currentUser.displayName,
     };
     const { token: _omitUpdatedToken, ...updatedToPersist } = updatedUser;
+    userRef.current = updatedUser;
     setUser(updatedUser);
 
     try {
@@ -412,7 +433,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       console.warn('Failed to persist user profile update:', e);
     }
 
-    if (syncToServer && token) {
+    if (syncToServer && currentToken) {
       try {
         const serverUser = await UserService.updateProfile({
           name: updatedUser.name || updatedUser.displayName,
@@ -425,16 +446,20 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           cover_photo: updatedUser.cover_photo,
           social: updatedUser.social,
         });
+        if (!activeSessionRef.current || !isMountedRef.current) return;
         if (serverUser) {
           const syncedUser: UserProfile = {
+            ...updatedUser,
             ...serverUser,
-            token,
+            token: currentToken,
           };
           const { token: _omitSyncedToken, ...syncedToPersist } = syncedUser;
+          userRef.current = syncedUser;
           setUser(syncedUser);
           await AsyncStorage.setItem(AUTH_USER_STORAGE_KEY, JSON.stringify(syncedToPersist));
         }
-      } catch (err) {
+      } catch {
+        if (!activeSessionRef.current) return;
         // Enqueue offline sync if network is down
         try {
           await SyncQueueManager.enqueue(
@@ -450,6 +475,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
                 city: updatedUser.city,
                 avatar_url: updatedUser.avatar,
                 cover_photo: updatedUser.cover_photo,
+                social: updatedUser.social,
               },
             },
             'POST'
@@ -567,9 +593,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const logout = async () => {
-    const currentToken = token || (await SecureStorageService.getAuthToken());
+    const currentToken = tokenRef.current || (await SecureStorageService.getAuthToken());
     activeSessionRef.current = false;
     isHandlingUnauthorizedRef.current = false;
+    userRef.current = null;
+    tokenRef.current = null;
     setSessionExpiredNotice(false);
     HttpClient.setAuthToken(null);
     SyncQueueManager.setUserScope('_guest');
@@ -577,10 +605,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setToken(null);
     setUser(null);
     setIsGuest(true);
+    await clearPersistedSession();
     if (isValidSessionTokenFormat(currentToken)) {
       void AuthService.revokeToken(currentToken);
     }
-    await clearPersistedSession();
   };
 
   const deleteAccount = async (password: string): Promise<void> => {
@@ -628,12 +656,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const stableLogin = useCallback(
-    (username: string, password: string) => authActionsRef.current.login(username, password),
+    (username: string, password: string, dismissModal?: boolean) =>
+      authActionsRef.current.login(username, password, dismissModal),
     []
   );
   const stableRegister = useCallback(
-    (email: string, username: string, password: string, name?: string, phone?: string) =>
-      authActionsRef.current.register(email, username, password, name, phone),
+    (username: string, email: string, password: string, phone?: string, fullName?: string) =>
+      authActionsRef.current.register(username, email, password, phone, fullName),
     []
   );
   const stableVerifyRegistrationOtp = useCallback(
@@ -646,8 +675,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     []
   );
   const stableUpdateUserProfile = useCallback(
-    (updates: Parameters<AuthContextType['updateUserProfile']>[0]) =>
-      authActionsRef.current.updateUserProfile(updates),
+    (updates: Partial<UserProfile>, syncToServer?: boolean) =>
+      authActionsRef.current.updateUserProfile(updates, syncToServer),
     []
   );
   const stableRefreshUserProfile = useCallback(

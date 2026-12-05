@@ -22,6 +22,7 @@ export function useHomeDashboard({
   userProgress,
   getCourseProgressPercentage,
   getRecommendedCourses,
+  setSelectedCategory,
   setSearchQuery,
   isBangla,
   streakDays,
@@ -34,6 +35,7 @@ export function useHomeDashboard({
   userProgress: Record<string, any>;
   getCourseProgressPercentage: (courseId: string) => number;
   getRecommendedCourses: () => RecommendationResult;
+  setSelectedCategory: (cat: any) => void;
   setSearchQuery: (q: string) => void;
   isBangla: boolean;
   streakDays: number;
@@ -271,31 +273,36 @@ export function useHomeDashboard({
     if (slide.actionType === 'summit') {
       onNavigateTab('Workshops');
     } else if (slide.actionType === 'trailer') {
-      const match = courses.find(
-        (c) =>
-          c.id === slide.targetId ||
-          c.category === 'generative-ai' ||
-          c.category === 'agentic-ai' ||
-          c.title.toLowerCase().includes('ai')
-      );
+      const exactMatch = slide.targetId ? courses.find((c) => c.id === slide.targetId) : undefined;
+      const match =
+        exactMatch ||
+        courses.find(
+          (c) =>
+            c.category === 'generative-ai' ||
+            c.category === 'agentic-ai' ||
+            c.title.toLowerCase().includes('ai')
+        );
       if (match) onNavigateToCourse(match.id);
       else onNavigateTab('Courses');
     } else if (slide.actionType === 'course') {
-      const match = courses.find(
-        (c) =>
-          c.id === slide.targetId ||
-          c.category === 'excel' ||
-          c.category === 'excel-data' ||
-          c.title.toLowerCase().includes('excel')
-      );
+      const exactMatch = slide.targetId ? courses.find((c) => c.id === slide.targetId) : undefined;
+      const match =
+        exactMatch ||
+        courses.find(
+          (c) =>
+            c.category === 'excel' ||
+            c.category === 'excel-data' ||
+            c.title.toLowerCase().includes('excel')
+        );
       if (match) onNavigateToCourse(match.id);
       else onNavigateTab('Courses');
     } else if (slide.actionType === 'bundle') {
-      const match = courses.find(
-        (c) =>
-          (slide.targetId && c.id.toLowerCase() === slide.targetId.toLowerCase()) ||
-          c.title.toLowerCase().includes(slide.title.toLowerCase())
-      );
+      const exactMatch = slide.targetId
+        ? courses.find((c) => c.id.toLowerCase() === slide.targetId!.toLowerCase())
+        : undefined;
+      const match =
+        exactMatch ||
+        courses.find((c) => c.title.toLowerCase().includes(slide.title.toLowerCase()));
       if (match) onNavigateToCourse(match.id);
       else onNavigateTab('Courses');
     } else if (slide.actionType === 'subscription') {
@@ -305,7 +312,8 @@ export function useHomeDashboard({
 
   const handleSelectFeature = (feature: HomeFeatureCardItem) => {
     if (feature.actionType === 'bundle') {
-      setSearchQuery('bundle');
+      setSearchQuery('');
+      setSelectedCategory('bundle-courses');
       onNavigateTab('Courses');
     } else if (feature.actionType === 'subscription') {
       onOpenSubscription();
@@ -339,7 +347,8 @@ export function useHomeDashboard({
   };
 
   const handleViewAllBundles = () => {
-    setSearchQuery('bundle');
+    setSearchQuery('');
+    setSelectedCategory('bundle-courses');
     onNavigateTab('Courses');
   };
 

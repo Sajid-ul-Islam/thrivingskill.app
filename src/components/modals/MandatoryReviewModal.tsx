@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   View,
   Text,
@@ -42,6 +42,15 @@ export const MandatoryReviewModal: React.FC<MandatoryReviewModalProps> = ({
   const [feedback, setFeedback] = useState<string>('');
   const [errorMessage, setErrorMessage] = useState<string>('');
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
+
+  useEffect(() => {
+    if (visible) {
+      setRating(5);
+      setFeedback('');
+      setErrorMessage('');
+      setIsSubmitting(false);
+    }
+  }, [visible, courseTitle]);
 
   const getRatingLabel = (score: number) => {
     switch (score) {

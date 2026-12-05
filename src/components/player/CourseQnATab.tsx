@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   View,
   Text,
@@ -15,7 +15,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useTheme } from '../../context/ThemeContext';
 import { useAuth } from '../../context/AuthContext';
-import { useFeedback } from '../../context/FeedbackContext';
+import { useFeedbackActions } from '../../context/FeedbackContext';
 import { useLanguage } from '../../context/LanguageContext';
 import { triggerHaptic } from '../../utils/haptics';
 import { MIN_TOUCH_TARGET } from '../../theme/typography';
@@ -82,10 +82,12 @@ interface CourseQnATabProps {
 export const CourseQnATab: React.FC<CourseQnATabProps> = ({ courseId, currentLessonTitle }) => {
   const { colors, isDark } = useTheme();
   const { user } = useAuth();
-  const { showToast } = useFeedback();
+  const { showToast } = useFeedbackActions();
   const { isBangla } = useLanguage();
 
   const [questions, setQuestions] = useState<QnAItem[]>(INITIAL_QNA);
+  const questionsRef = useRef<QnAItem[]>(INITIAL_QNA);
+  questionsRef.current = questions;
   const [askModalVisible, setAskModalVisible] = useState<boolean>(false);
   const [newQuestionText, setNewQuestionText] = useState<string>('');
 
@@ -95,7 +97,8 @@ export const CourseQnATab: React.FC<CourseQnATabProps> = ({ courseId, currentLes
     const loadQnA = async () => {
       try {
         const stored = await AsyncStorage.getItem(`${QNA_STORAGE_PREFIX}${courseId}`);
-        if (stored && isMounted) {
+        if (!isMounted) return;
+        if (stored) {
           const parsed = JSON.parse(stored);
           if (Array.isArray(parsed)) {
             const valid = parsed.map(sanitizeQnAItem).filter((q): q is QnAItem => q !== null);
@@ -104,9 +107,13 @@ export const CourseQnATab: React.FC<CourseQnATabProps> = ({ courseId, currentLes
             if (valid.length !== parsed.length) {
               await AsyncStorage.setItem(`${QNA_STORAGE_PREFIX}${courseId}`, JSON.stringify(valid));
             }
+            return;
           }
         }
-      } catch {}
+        setQuestions(INITIAL_QNA);
+      } catch {
+        if (isMounted) setQuestions(INITIAL_QNA);
+      }
     };
     loadQnA();
     return () => {
@@ -122,21 +129,19 @@ export const CourseQnATab: React.FC<CourseQnATabProps> = ({ courseId, currentLes
 
   const handleToggleUpvote = (id: string) => {
     triggerHaptic('selection');
-    setQuestions((prev) => {
-      const next = prev.map((item) => {
-        if (item.id === id) {
-          const hasUpvoted = !item.hasUpvoted;
-          return {
-            ...item,
-            hasUpvoted,
-            upvotes: hasUpvoted ? item.upvotes + 1 : Math.max(0, item.upvotes - 1),
-          };
-        }
-        return item;
-      });
-      persistQuestions(next);
-      return next;
+    const next = questionsRef.current.map((item) => {
+      if (item.id === id) {
+        const hasUpvoted = !item.hasUpvoted;
+        return {
+          ...item,
+          hasUpvoted,
+          upvotes: hasUpvoted ? item.upvotes + 1 : Math.max(0, item.upvotes - 1),
+        };
+      }
+      return item;
     });
+    setQuestions(next);
+    void persistQuestions(next);
   };
 
   const handlePostQuestion = () => {

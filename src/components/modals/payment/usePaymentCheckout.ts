@@ -153,8 +153,27 @@ export function usePaymentCheckout({
     };
   }, []);
 
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+  const onSuccessRef = useRef(onSuccess);
+  onSuccessRef.current = onSuccess;
+
   useEffect(() => {
-    if (!visible) return;
+    if (!visible) {
+      // Immediately cancel any background polling or redirect timers when checkout closes
+      isCancelledRef.current = true;
+      if (timeoutRef.current) {
+        clearTimeout(timeoutRef.current);
+        timeoutRef.current = null;
+      }
+      if (cartForwardTimeoutRef.current) {
+        clearTimeout(cartForwardTimeoutRef.current);
+        cartForwardTimeoutRef.current = null;
+      }
+      return;
+    }
+    isCancelledRef.current = false;
+    setActiveTab('checkout');
     setIsSyncing(false);
     setIsVerifyingPayment(false);
     setIsPlacingOrder(false);
@@ -483,8 +502,8 @@ export function usePaymentCheckout({
             );
             refreshCourses().catch(() => {});
             triggerHaptic('success');
-            onClose();
-            onSuccess(course.id);
+            onCloseRef.current();
+            onSuccessRef.current(course.id);
             return;
           }
         } catch {
@@ -498,16 +517,7 @@ export function usePaymentCheckout({
       cancelled = true;
       if (pollTimer) clearTimeout(pollTimer);
     };
-  }, [
-    visible,
-    activeTab,
-    course,
-    isAuthenticated,
-    confirmServerEnrollments,
-    refreshCourses,
-    onClose,
-    onSuccess,
-  ]);
+  }, [visible, activeTab, course, isAuthenticated, confirmServerEnrollments, refreshCourses]);
 
   const performEnrollmentSync = useCallback(async () => {
     if (!course) return;

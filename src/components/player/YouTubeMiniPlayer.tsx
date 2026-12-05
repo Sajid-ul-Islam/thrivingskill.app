@@ -40,7 +40,7 @@ export const YouTubeMiniPlayer: React.FC<YouTubeMiniPlayerProps> = ({ bottomOffs
         }),
       ]).start();
     }
-  }, [playerMode, activeVideo?.id]);
+  }, [playerMode, activeVideo, translateY, opacity]);
 
   const handleDismiss = () => {
     if (isClosingRef.current) return;
@@ -57,9 +57,9 @@ export const YouTubeMiniPlayer: React.FC<YouTubeMiniPlayerProps> = ({ bottomOffs
         duration: 160,
         useNativeDriver: true,
       }),
-    ]).start(() => {
-      closePlayer();
+    ]).start(({ finished }) => {
       isClosingRef.current = false;
+      if (finished) closePlayer();
     });
   };
 

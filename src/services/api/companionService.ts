@@ -308,11 +308,13 @@ export class CompanionService {
         pagePromises.push(this.fetchLeanFeed(MAX_COMPANION_FEED_LIMIT, p));
       }
       const remainingPages = await Promise.all(pagePromises);
-      remainingPages.forEach((pg) => {
-        if (pg && Array.isArray(pg.courses)) {
-          allCourses.push(...pg.courses);
+      for (const pg of remainingPages) {
+        if (!pg || !Array.isArray(pg.courses)) {
+          // Never cache a truncated catalog when a subsequent page fails
+          return null;
         }
-      });
+        allCourses.push(...pg.courses);
+      }
     }
 
     return allCourses;

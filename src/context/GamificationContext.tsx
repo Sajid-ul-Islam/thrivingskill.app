@@ -284,6 +284,8 @@ export const GamificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
   });
 
   const [state, setState] = useState<GamificationState>(getInitialState);
+  const stateRef = useRef<GamificationState>(state);
+  stateRef.current = state;
 
   const scheduleServerSync = (nextState: GamificationState) => {
     if (!user?.id || !token || isOffline) return;
@@ -298,13 +300,16 @@ export const GamificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
     }, 2000);
   };
 
+  // Hydrate local gamification state strictly when account scope changes (never reset on offline flickers)
   useEffect(() => {
     let active = true;
     if (syncTimerRef.current) {
       clearTimeout(syncTimerRef.current);
       syncTimerRef.current = null;
     }
-    setState(getInitialState());
+    const fresh = getInitialState();
+    stateRef.current = fresh;
+    setState(fresh);
 
     (async () => {
       try {
@@ -320,10 +325,13 @@ export const GamificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
           let parsedStreak = parsed.streakDays ?? 0;
           let parsedDailyMinutes = parsed.dailyMinutesSpent ?? 0;
           let parsedFreezes = parsed.streakFreezes ?? 1;
-          let streakProtected = false;
+          let streakProtected = Boolean(
+            parsed.streakFreezeUsedToday && parsed.lastActiveDate === today
+          );
 
           if (parsed.lastActiveDate !== today) {
             parsedDailyMinutes = 0;
+            streakProtected = false;
             // If missed yesterday, check if streak freeze can protect it
             if (parsed.lastActiveDate !== yesterday) {
               if (parsedStreak > 0 && parsedFreezes > 0) {
@@ -335,37 +343,55 @@ export const GamificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
             }
           }
 
-          setState((prev) => ({
-            ...prev,
-            ...parsed,
-            streakDays: parsedStreak,
-            dailyMinutesSpent: parsedDailyMinutes,
-            streakFreezes: parsedFreezes,
-            streakFreezeUsedToday: streakProtected,
-            preferredStudyHour: parsed.preferredStudyHour ?? 20,
-            totalStudyMinutes: parsed.totalStudyMinutes ?? parsed.dailyMinutesSpent ?? 0,
-            dailyHistory: parsed.dailyHistory ?? {},
-            xp: parsed.xp ?? 0,
-            badges: prev.badges.map((b) => {
-              const savedBadge = parsed.badges?.find((sb: any) => sb.id === b.id);
-              return savedBadge ? { ...b, ...savedBadge } : b;
-            }),
-          }));
-        }
-
-        if (active && user?.id && token && !isOffline) {
-          const serverLearning = await CompanionService.fetchLearningState();
-          if (active && serverLearning?.gamification) {
-            setState((prev) => {
-              const merged = mergeServerGamification(prev, serverLearning.gamification!);
-              AsyncStorage.setItem(scopedStorageKey, JSON.stringify(merged)).catch(() => {});
-              return merged;
-            });
-          }
+          setState((prev) => {
+            const hydrated: GamificationState = {
+              ...prev,
+              ...parsed,
+              streakDays: parsedStreak,
+              dailyMinutesSpent: parsedDailyMinutes,
+              streakFreezes: parsedFreezes,
+              streakFreezeUsedToday: streakProtected,
+              preferredStudyHour: parsed.preferredStudyHour ?? 20,
+              totalStudyMinutes: parsed.totalStudyMinutes ?? parsed.dailyMinutesSpent ?? 0,
+              dailyHistory: parsed.dailyHistory ?? {},
+              xp: parsed.xp ?? 0,
+              badges: prev.badges.map((b) => {
+                const savedBadge = parsed.badges?.find((sb: any) => sb.id === b.id);
+                return savedBadge ? { ...b, ...savedBadge } : b;
+              }),
+            };
+            stateRef.current = hydrated;
+            if (streakProtected) {
+              AsyncStorage.setItem(scopedStorageKey, JSON.stringify(hydrated)).catch(() => {});
+            }
+            return hydrated;
+          });
         }
       } catch {}
     })();
 
+    return () => {
+      active = false;
+    };
+  }, [scopedStorageKey]);
+
+  // Reconcile server gamification state without wiping local state on connectivity transitions
+  useEffect(() => {
+    if (!user?.id || !token || isOffline) return;
+    let active = true;
+    (async () => {
+      try {
+        const serverLearning = await CompanionService.fetchLearningState();
+        if (active && serverLearning?.gamification) {
+          setState((prev) => {
+            const merged = mergeServerGamification(prev, serverLearning.gamification!);
+            stateRef.current = merged;
+            AsyncStorage.setItem(scopedStorageKey, JSON.stringify(merged)).catch(() => {});
+            return merged;
+          });
+        }
+      } catch {}
+    })();
     return () => {
       active = false;
     };
@@ -378,54 +404,57 @@ export const GamificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
     yesterdayDate.setDate(yesterdayDate.getDate() - 1);
     const yesterday = getLocalDateString(yesterdayDate);
 
-    setState((prevState) => {
-      let newStreak = prevState.streakDays;
-      const wasActiveToday = prevState.lastActiveDate === today && prevState.dailyMinutesSpent > 0;
+    const prevState = stateRef.current;
+    let newStreak = prevState.streakDays;
+    const wasActiveToday = prevState.lastActiveDate === today && prevState.dailyMinutesSpent > 0;
 
-      if (!wasActiveToday) {
-        if (prevState.lastActiveDate === yesterday && prevState.streakDays > 0) {
-          newStreak = prevState.streakDays + 1;
-        } else {
-          newStreak = 1;
-        }
-      } else if (newStreak === 0) {
+    if (!wasActiveToday) {
+      if (
+        (prevState.lastActiveDate === yesterday || prevState.streakFreezeUsedToday) &&
+        prevState.streakDays > 0
+      ) {
+        newStreak = prevState.streakDays + 1;
+      } else {
         newStreak = 1;
       }
+    } else if (newStreak === 0) {
+      newStreak = 1;
+    }
 
-      const currentDayMins =
-        (prevState.lastActiveDate === today ? prevState.dailyMinutesSpent : 0) + minutes;
-      const newHistory = {
-        ...(prevState.dailyHistory || {}),
-        [today]: currentDayMins,
-      };
-      const newTotalMinutes = (prevState.totalStudyMinutes || 0) + minutes;
+    const currentDayMins =
+      (prevState.lastActiveDate === today ? prevState.dailyMinutesSpent : 0) + minutes;
+    const newHistory = {
+      ...(prevState.dailyHistory || {}),
+      [today]: currentDayMins,
+    };
+    const newTotalMinutes = (prevState.totalStudyMinutes || 0) + minutes;
 
-      const updated: GamificationState = {
-        ...prevState,
-        streakDays: newStreak,
-        dailyMinutesSpent: currentDayMins,
-        totalStudyMinutes: newTotalMinutes,
-        dailyHistory: newHistory,
-        lastActiveDate: today,
-        xp: (prevState.xp || 0) + minutes * 5,
-      };
+    const updated: GamificationState = {
+      ...prevState,
+      streakDays: newStreak,
+      dailyMinutesSpent: currentDayMins,
+      totalStudyMinutes: newTotalMinutes,
+      dailyHistory: newHistory,
+      lastActiveDate: today,
+      streakFreezeUsedToday: false,
+      xp: (prevState.xp || 0) + minutes * 5,
+    };
 
-      AsyncStorage.setItem(scopedStorageKey, JSON.stringify(updated)).catch(() => {});
-      scheduleServerSync(updated);
+    stateRef.current = updated;
+    setState(updated);
+    AsyncStorage.setItem(scopedStorageKey, JSON.stringify(updated)).catch(() => {});
+    scheduleServerSync(updated);
 
-      if (newStreak >= 3) {
-        const streakBadge = prevState.badges.find((b) => b.id === 'streak_champ');
-        if (streakBadge && !streakBadge.isUnlocked) {
-          if (streakBadgeTimerRef.current) clearTimeout(streakBadgeTimerRef.current);
-          streakBadgeTimerRef.current = setTimeout(() => {
-            streakBadgeTimerRef.current = null;
-            unlockBadge('streak_champ');
-          }, 0);
-        }
+    if (newStreak >= 3) {
+      const streakBadge = prevState.badges.find((b) => b.id === 'streak_champ');
+      if (streakBadge && !streakBadge.isUnlocked) {
+        if (streakBadgeTimerRef.current) clearTimeout(streakBadgeTimerRef.current);
+        streakBadgeTimerRef.current = setTimeout(() => {
+          streakBadgeTimerRef.current = null;
+          actionsRef.current.unlockBadge('streak_champ');
+        }, 0);
       }
-
-      return updated;
-    });
+    }
   };
 
   const addXP = (amount: number) => {
@@ -465,36 +494,35 @@ export const GamificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
 
   const unlockBadge = (badgeId: string) => {
     const today = getLocalDateString();
-    setState((prevState) => {
-      const existing = prevState.badges.find((b) => b.id === badgeId);
-      if (existing && existing.isUnlocked) {
-        return prevState; // Already unlocked: prevent duplicate XP awards and celebrations
-      }
+    const prevState = stateRef.current;
+    const existing = prevState.badges.find((b) => b.id === badgeId);
+    if (existing && existing.isUnlocked) {
+      return; // Already unlocked: prevent duplicate XP awards and celebrations
+    }
 
-      const updatedBadges = prevState.badges.map((b) =>
-        b.id === badgeId ? { ...b, isUnlocked: true, unlockedAt: today } : b
-      );
+    const updatedBadges = prevState.badges.map((b) =>
+      b.id === badgeId ? { ...b, isUnlocked: true, unlockedAt: today } : b
+    );
 
-      const updated: GamificationState = {
-        ...prevState,
-        badges: updatedBadges,
-        xp: (prevState.xp || 0) + 100,
-      };
+    const updated: GamificationState = {
+      ...prevState,
+      badges: updatedBadges,
+      xp: (prevState.xp || 0) + 100,
+    };
 
-      AsyncStorage.setItem(scopedStorageKey, JSON.stringify(updated)).catch(() => {});
-      scheduleServerSync(updated);
+    stateRef.current = updated;
+    setState(updated);
+    AsyncStorage.setItem(scopedStorageKey, JSON.stringify(updated)).catch(() => {});
+    scheduleServerSync(updated);
 
-      if (existing && !existing.isUnlocked) {
-        triggerCelebration({
-          title: `Badge Unlocked: ${existing.title}! 🏆`,
-          subtitle: existing.description,
-          xpAwarded: 100,
-          icon: existing.icon,
-        });
-      }
-
-      return updated;
-    });
+    if (existing && !existing.isUnlocked) {
+      triggerCelebration({
+        title: `Badge Unlocked: ${existing.title}! 🏆`,
+        subtitle: existing.description,
+        xpAwarded: 100,
+        icon: existing.icon,
+      });
+    }
   };
 
   const setDailyGoal = (minutes: number) => {

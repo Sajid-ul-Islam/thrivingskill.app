@@ -47,20 +47,31 @@ export const YouTubeProvider: React.FC<{ children: React.ReactNode }> = ({ child
 
   // Initialize saved videos, last watched video & background RSS sync
   useEffect(() => {
-    getSavedVideoIds().then((ids) => {
-      setSavedVideoIds(ids);
-    });
+    let mounted = true;
+    getSavedVideoIds()
+      .then((ids) => {
+        if (mounted) setSavedVideoIds(ids);
+      })
+      .catch(() => {});
 
-    getLastWatchedVideo().then((last) => {
-      if (last) setLastWatchedVideo(last);
-    });
+    getLastWatchedVideo()
+      .then((last) => {
+        if (mounted && last) setLastWatchedVideo(last);
+      })
+      .catch(() => {});
 
     // Initial background sync
-    syncLatestYouTubeVideos().then((synced) => {
-      if (synced && synced.length > 0) {
-        setVideos(synced);
-      }
-    });
+    syncLatestYouTubeVideos()
+      .then((synced) => {
+        if (mounted && synced && synced.length > 0) {
+          setVideos(synced);
+        }
+      })
+      .catch(() => {});
+
+    return () => {
+      mounted = false;
+    };
   }, []);
 
   const refreshVideos = useCallback(async () => {

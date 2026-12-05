@@ -1,12 +1,12 @@
 import React, { useMemo } from 'react';
-import { View, Text, TouchableOpacity } from 'react-native';
+import { View, Text, TouchableOpacity, ActivityIndicator } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '../context/ThemeContext';
 import { useLearning } from '../context/LearningContext';
 import { useLanguage } from '../context/LanguageContext';
-import { useFeedback } from '../context/FeedbackContext';
+import { useFeedbackActions } from '../context/FeedbackContext';
 import { Header, StateView, LessonVideoContainer, buildLessonVideoHtml } from '../components';
 import { triggerHaptic } from '../utils/haptics';
 import { LessonsService } from '../services/api/lessonsService';
@@ -35,7 +35,7 @@ export const LessonPlayerScreen: React.FC<LessonPlayerScreenProps> = ({
   const { colors, isDark } = useTheme();
   const insets = useSafeAreaInsets();
   const { isBangla } = useLanguage();
-  const { showToast } = useFeedback();
+  const { showToast } = useFeedbackActions();
   const { addNote, deleteNote, restoreNote, unlockCertificateForDev } = useLearning();
 
   const p = useLessonPlayerState({ courseId, lessonId, onSelectLesson });
@@ -51,13 +51,17 @@ export const LessonPlayerScreen: React.FC<LessonPlayerScreenProps> = ({
       <View style={[styles.container, { backgroundColor: colors.background }]}>
         <Header showBack onBack={onBack} title="Lesson Player" />
         <View style={[styles.centerContainer, { paddingHorizontal: 20 }]}>
-          <StateView
-            mode="error"
-            title="Lesson not found"
-            message="This lecture could not be loaded right now. Return to the course syllabus to choose another lesson."
-            primaryActionLabel="Go Back"
-            onPrimaryAction={onBack}
-          />
+          {p.isLoadingCourseDetail ? (
+            <ActivityIndicator size="large" color={colors.primary} />
+          ) : (
+            <StateView
+              mode="error"
+              title="Lesson not found"
+              message="This lecture could not be loaded right now. Return to the course syllabus to choose another lesson."
+              primaryActionLabel="Go Back"
+              onPrimaryAction={onBack}
+            />
+          )}
         </View>
       </View>
     );
@@ -373,6 +377,7 @@ export const LessonPlayerScreen: React.FC<LessonPlayerScreenProps> = ({
               onMarkComplete={p.handleMarkComplete}
               onSelectLesson={onSelectLesson}
               onOpenQuiz={(l) => {
+                p.handlePausePlayback();
                 p.setSelectedQuizLesson(l);
                 p.setQuizPlayerVisible(true);
               }}
@@ -410,10 +415,8 @@ export const LessonPlayerScreen: React.FC<LessonPlayerScreenProps> = ({
         isPiPActive={p.isPiPActive}
         qualityModalVisible={p.qualityModalVisible}
         streamQuality={p.streamQuality}
-        quizModalVisible={p.quizModalVisible}
         quizPlayerVisible={p.quizPlayerVisible}
         selectedQuizLesson={p.selectedQuizLesson}
-        notesModalVisible={p.notesModalVisible}
         mandatoryReviewVisible={p.mandatoryReviewVisible}
         certModalVisible={p.certModalVisible}
         paymentModalVisible={p.paymentModalVisible}
@@ -425,17 +428,14 @@ export const LessonPlayerScreen: React.FC<LessonPlayerScreenProps> = ({
         setIsPiPActive={p.setIsPiPActive}
         setQualityModalVisible={p.setQualityModalVisible}
         setStreamQuality={p.setStreamQuality}
-        setQuizModalVisible={p.setQuizModalVisible}
         setQuizPlayerVisible={p.setQuizPlayerVisible}
         setSelectedQuizLesson={p.setSelectedQuizLesson}
-        setNotesModalVisible={p.setNotesModalVisible}
         setMandatoryReviewVisible={p.setMandatoryReviewVisible}
         setCertModalVisible={p.setCertModalVisible}
         setPaymentModalVisible={p.setPaymentModalVisible}
         setIsFlashcardsVisible={p.setIsFlashcardsVisible}
         onAddNote={addNote}
         onMarkLessonCompleted={p.markLessonCompleted}
-        onSeekTo={p.handleSeekTo}
         onTogglePlay={p.handleTogglePlay}
         onSubmitReview={p.handleSubmitReview}
         showToast={showToast}

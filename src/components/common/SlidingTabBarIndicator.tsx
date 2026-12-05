@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Animated, StyleSheet, View, AccessibilityInfo, Platform } from 'react-native';
+import { Animated, StyleSheet, View, AccessibilityInfo } from 'react-native';
 
 export interface SlidingTabBarIndicatorProps {
   activeIndex: number;

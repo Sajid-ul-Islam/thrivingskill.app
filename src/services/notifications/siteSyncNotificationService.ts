@@ -133,7 +133,6 @@ export class SiteSyncNotificationService {
 
     const isFirstRun = !rawStoredCourses;
     const currentCourseIds: string[] = [];
-    const currentOfferIds: string[] = [];
 
     // Analyze courses
     for (const raw of rawCourses) {
@@ -148,10 +147,12 @@ export class SiteSyncNotificationService {
       );
 
       const price = priceData.bdt;
-      const origPrice = origPriceData.bdt > price ? origPriceData.bdt : Math.round(price * 1.5);
-      const isOnSale = Boolean(raw.on_sale || (origPrice > price && price > 0));
+      const origPrice = origPriceData.bdt > price ? origPriceData.bdt : price;
+      const isOnSale = Boolean(
+        price > 0 && origPrice > price && (raw.on_sale || origPriceData.bdt > price)
+      );
       const discountPercent =
-        origPrice > price ? Math.round(((origPrice - price) / origPrice) * 100) : 0;
+        isOnSale && origPrice > price ? Math.round(((origPrice - price) / origPrice) * 100) : 0;
 
       let thumbnail =
         'https://thrivingskill.com/wp-content/uploads/2025/11/Ms-Excel-Advanced-Level.jpg';
@@ -198,7 +199,6 @@ export class SiteSyncNotificationService {
 
       // Check for Discount Offer / Flash Sale
       if (isOnSale && discountPercent >= 20) {
-        currentOfferIds.push(id);
         const offerKey = `${id}_${price}`;
 
         // If offer not notified yet, or on first run if initial highlights are allowed

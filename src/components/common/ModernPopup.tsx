@@ -161,15 +161,25 @@ export const ModernPopup: React.FC<ModernPopupProps> = ({ popup, onDismiss }) =>
           duration: 120,
           useNativeDriver: true,
         }),
-      ]).start(() => setModalVisible(false));
+      ]).start(({ finished }) => {
+        if (finished) setModalVisible(false);
+      });
     }
   }, [popup, scaleAnim, opacityAnim, modalVisible]);
+
+  const handleCancel = () => {
+    triggerHaptic('light');
+    if (popup?.onCancel) popup.onCancel();
+    onDismiss();
+  };
+  const handleCancelRef = useRef(handleCancel);
+  handleCancelRef.current = handleCancel;
 
   // Android Back Handler
   useEffect(() => {
     if (!modalVisible) return;
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
-      handleCancel();
+      handleCancelRef.current();
       return true;
     });
     return () => sub.remove();
@@ -180,13 +190,8 @@ export const ModernPopup: React.FC<ModernPopupProps> = ({ popup, onDismiss }) =>
   const type: PopupType = popup?.type || (popup?.isDestructive ? 'destructive' : 'confirm');
   const theme = getPopupTheme(type, colors, isDark);
 
-  const handleCancel = () => {
-    triggerHaptic('light');
-    if (popup?.onCancel) popup.onCancel();
-    onDismiss();
-  };
-
   const handleConfirm = async () => {
+    if (isSubmitting) return;
     if (!popup?.onConfirm) {
       onDismiss();
       return;

@@ -69,8 +69,10 @@ jest.mock('../context/LanguageContext', () => ({
   }),
 }));
 
+const mockShowToast = jest.fn();
 jest.mock('../context/FeedbackContext', () => ({
-  useFeedback: () => ({ showToast: jest.fn() }),
+  useFeedback: () => ({ showToast: mockShowToast }),
+  useFeedbackActions: () => ({ showToast: mockShowToast }),
 }));
 
 jest.mock('../context/YouTubeContext', () => ({

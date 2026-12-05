@@ -137,8 +137,10 @@ const BrandDrawerContent: React.FC<BrandDrawerProps & { onDismissComplete: () =>
           duration: 200,
           useNativeDriver: true,
         }),
-      ]).start(() => {
-        onDismissCompleteRef.current();
+      ]).start(({ finished }) => {
+        if (finished) {
+          onDismissCompleteRef.current();
+        }
       });
     }
   }, [visible, drawerWidth, slideAnim, fadeAnim]);

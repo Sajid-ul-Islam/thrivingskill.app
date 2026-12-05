@@ -391,10 +391,7 @@ describe('Performance Optimizations (Fixes 1–4)', () => {
         'src/components/home/HomeBlogInsightsFeed.tsx',
         'src/components/home/HomeFeatureGrid.tsx',
         'src/components/home/ThriveGenHub.tsx',
-        'src/components/cards/SpecialBundleCard.tsx',
         'src/components/cards/LiveWorkshopCard.tsx',
-        'src/components/cards/ResumeLearningCard.tsx',
-        'src/components/cards/SummitCard.tsx',
         'src/components/cards/YouTubeCard.tsx',
       ];
       for (const relPath of expoImageComponents) {
