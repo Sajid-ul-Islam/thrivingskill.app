@@ -10,7 +10,6 @@ paths = [
   '''^src/__tests__/authService\.test\.ts$''',
   '''^src/__tests__/sessionLifecycle\.test\.tsx$''',
   '''^docs/''',
-  '''^TECH_STACK_ANALYSIS\.md$''',
   '''^README\.md$''',
 ]
 

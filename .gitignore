@@ -43,14 +43,21 @@ yarn-error.*
 # generated native folders
 /ios
 /android
+builds/
 *.apk
+*.aab
 *.ipa
 *.tar.gz
 
 # test coverage reports
 coverage/
 
-# WordPress plugin build archives (built in CI)
+# WordPress plugin build archives & composer vendor
 backend-plugin/*.zip
+backend-plugin/vendor/
+
+# local agent / session scratch files
+.freebuff/
+.agents/teamwork/
 
 
