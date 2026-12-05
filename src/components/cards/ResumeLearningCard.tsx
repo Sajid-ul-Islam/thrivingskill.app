@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
-import { View, Text, StyleSheet, Image, Platform } from 'react-native';
+import { View, Text, StyleSheet } from 'react-native';
+import { Image } from 'expo-image';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { SpringPressable, CircularProgressRing } from '../common';
 import { useTheme } from '../../context/ThemeContext';
@@ -73,12 +74,12 @@ export const ResumeLearningCard: React.FC<ResumeLearningCardProps> = ({
           <View style={styles.thumbWrapper}>
             <Image
               source={imageSource}
-              style={[
-                styles.thumbnail,
-                (thumbError || !course.thumbnail) && { resizeMode: 'contain' },
-              ]}
+              style={styles.thumbnail}
+              contentFit={thumbError || !course.thumbnail ? 'contain' : 'cover'}
+              cachePolicy="memory-disk"
+              transition={150}
+              recyclingKey={course.id}
               onError={() => setThumbError(true)}
-              {...(Platform.OS === 'web' ? { referrerPolicy: 'no-referrer' } : {})}
             />
             <View style={[styles.thumbPlayIcon, { backgroundColor: colors.primary }]}>
               <Ionicons name="play" size={10} color={colors.onPrimary} />

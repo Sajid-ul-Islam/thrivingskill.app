@@ -1,6 +1,7 @@
 import { SpringPressable } from '../common';
 import React from 'react';
-import { View, Text, StyleSheet, Image, Platform, StyleProp, ViewStyle } from 'react-native';
+import { View, Text, StyleSheet, StyleProp, ViewStyle } from 'react-native';
+import { Image } from 'expo-image';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Course } from '../../types';
 import { useTheme } from '../../context/ThemeContext';
@@ -139,13 +140,12 @@ const CourseCardComponent: React.FC<CourseCardProps> = ({
           <View style={[styles.horizontalThumbWrapper, { backgroundColor: colors.surfaceSubtle }]}>
             <Image
               source={imageSource}
-              style={[
-                styles.horizontalThumb,
-                (thumbError || !course.thumbnail) && { resizeMode: 'contain' },
-              ]}
-              fadeDuration={150}
+              style={styles.horizontalThumb}
+              contentFit={thumbError || !course.thumbnail ? 'contain' : 'cover'}
+              cachePolicy="memory-disk"
+              transition={150}
+              recyclingKey={course.id}
               onError={() => setThumbError(true)}
-              {...(Platform.OS === 'web' ? { referrerPolicy: 'no-referrer' } : {})}
             />
             <View style={styles.horizontalBadgeRow}>
               {course.badge && (
@@ -297,13 +297,12 @@ const CourseCardComponent: React.FC<CourseCardProps> = ({
         <View style={[styles.thumbWrapper, { backgroundColor: colors.surfaceSubtle }]}>
           <Image
             source={imageSource}
-            style={[
-              styles.thumbnail,
-              (thumbError || !course.thumbnail) && { resizeMode: 'contain' },
-            ]}
-            fadeDuration={150}
+            style={styles.thumbnail}
+            contentFit={thumbError || !course.thumbnail ? 'contain' : 'cover'}
+            cachePolicy="memory-disk"
+            transition={150}
+            recyclingKey={course.id}
             onError={() => setThumbError(true)}
-            {...(Platform.OS === 'web' ? { referrerPolicy: 'no-referrer' } : {})}
           />
           <View style={styles.badgeRow}>
             {course.badge && (

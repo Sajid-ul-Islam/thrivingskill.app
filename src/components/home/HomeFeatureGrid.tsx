@@ -1,5 +1,6 @@
 import React from 'react';
-import { View, Text, StyleSheet, ImageBackground, Platform } from 'react-native';
+import { View, Text, StyleSheet, Platform } from 'react-native';
+import { ImageBackground } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useTheme } from '../../context/ThemeContext';
@@ -69,8 +70,10 @@ export const HomeFeatureGrid: React.FC<HomeFeatureGridProps> = React.memo(functi
                 source={getSafeImageSource(item.imageUrl)}
                 style={styles.imageBackground}
                 imageStyle={styles.backgroundImageStyle}
-                resizeMode="cover"
-                {...(Platform.OS === 'web' ? { referrerPolicy: 'no-referrer' } : {})}
+                contentFit="cover"
+                cachePolicy="memory-disk"
+                transition={150}
+                recyclingKey={item.id}
               >
                 <LinearGradient
                   colors={['rgba(16, 47, 83, 0.35)', 'rgba(10, 28, 51, 0.85)', '#0A1C33']}

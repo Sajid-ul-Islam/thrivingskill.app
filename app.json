@@ -122,7 +122,8 @@
         }
       ],
       "./plugins/withOnDeviceAi",
-      "@sentry/react-native/expo"
+      "@sentry/react-native/expo",
+      "expo-image"
     ],
     "extra": {
       "eas": {

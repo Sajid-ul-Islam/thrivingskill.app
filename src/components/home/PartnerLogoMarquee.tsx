@@ -1,5 +1,6 @@
 import React, { useRef, useEffect } from 'react';
-import { View, Text, StyleSheet, FlatList, Image, Platform } from 'react-native';
+import { View, Text, StyleSheet, FlatList, Platform } from 'react-native';
+import { Image } from 'expo-image';
 import { useTheme } from '../../context/ThemeContext';
 import { useLanguage } from '../../context/LanguageContext';
 import { useAppActive } from '../../hooks/useAppActive';
@@ -124,8 +125,10 @@ export const PartnerLogoMarquee: React.FC<PartnerLogoMarqueeProps> = React.memo(
               <Image
                 source={getSafeImageSource(item.logoUrl)}
                 style={styles.logoImage}
-                resizeMode="contain"
-                {...(Platform.OS === 'web' ? { referrerPolicy: 'no-referrer' } : {})}
+                contentFit="contain"
+                cachePolicy="memory-disk"
+                transition={120}
+                recyclingKey={item.id}
               />
             </View>
           )}

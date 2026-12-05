@@ -1,6 +1,7 @@
 import { SpringPressable } from '../common';
 import React, { useState, useEffect } from 'react';
-import { View, Text, StyleSheet, Image, Platform } from 'react-native';
+import { View, Text, StyleSheet } from 'react-native';
+import { Image } from 'expo-image';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useTheme } from '../../context/ThemeContext';
 import { useLearning } from '../../context/LearningContext';
@@ -73,12 +74,12 @@ export const YouTubeCard: React.FC<YouTubeCardProps> = ({
           <View style={styles.horizontalThumbWrapper}>
             <Image
               source={imageSource}
-              style={[
-                styles.horizontalThumb,
-                (thumbError || !video.thumbnail) && { resizeMode: 'contain' },
-              ]}
+              style={styles.horizontalThumb}
+              contentFit={thumbError || !video.thumbnail ? 'contain' : 'cover'}
+              cachePolicy="memory-disk"
+              transition={150}
+              recyclingKey={video.id}
               onError={() => setThumbError(true)}
-              {...(Platform.OS === 'web' ? { referrerPolicy: 'no-referrer' } : {})}
             />
             {video.duration ? (
               <View style={styles.durationBadge}>
@@ -157,12 +158,12 @@ export const YouTubeCard: React.FC<YouTubeCardProps> = ({
         <View style={styles.thumbWrapper}>
           <Image
             source={imageSource}
-            style={[
-              styles.thumbImage,
-              (thumbError || !video.thumbnail) && { resizeMode: 'contain' },
-            ]}
+            style={styles.thumbImage}
+            contentFit={thumbError || !video.thumbnail ? 'contain' : 'cover'}
+            cachePolicy="memory-disk"
+            transition={150}
+            recyclingKey={video.id}
             onError={() => setThumbError(true)}
-            {...(Platform.OS === 'web' ? { referrerPolicy: 'no-referrer' } : {})}
           />
           {video.duration ? (
             <View style={styles.durationBadge}>

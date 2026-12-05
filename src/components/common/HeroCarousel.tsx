@@ -3,8 +3,6 @@ import { SpringPressable } from './SpringPressable';
 import {
   View,
   Text,
-  Image,
-  Platform,
   StyleSheet,
   TouchableOpacity,
   FlatList,
@@ -12,6 +10,7 @@ import {
   NativeScrollEvent,
   useWindowDimensions,
 } from 'react-native';
+import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useTheme } from '../../context/ThemeContext';
@@ -227,9 +226,12 @@ export const HeroCarousel: React.FC<HeroCarouselProps> = React.memo(function Her
           <Image
             source={getSafeImageSource(item.imageUrl)}
             style={StyleSheet.absoluteFill}
-            resizeMode="cover"
+            contentFit="cover"
+            cachePolicy="memory-disk"
+            priority="high"
+            transition={200}
+            recyclingKey={item.id}
             onError={() => setImageErrors((prev) => ({ ...prev, [item.id]: true }))}
-            {...(Platform.OS === 'web' ? { referrerPolicy: 'no-referrer' } : {})}
           />
         )}
 

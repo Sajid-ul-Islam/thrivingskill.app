@@ -381,5 +381,28 @@ describe('Performance Optimizations (Fixes 1–4)', () => {
       expect(courseCardSrc).not.toContain('useLearning(');
       expect(courseCardSrc).not.toContain('useFeedback(');
     });
+
+    it('uses expo-image with memory-disk caching and recyclingKey across CourseCard and all carousels', () => {
+      const expoImageComponents = [
+        'src/components/cards/CourseCard.tsx',
+        'src/components/common/HeroCarousel.tsx',
+        'src/components/home/SpecialBundlesCarousel.tsx',
+        'src/components/home/PartnerLogoMarquee.tsx',
+        'src/components/home/HomeBlogInsightsFeed.tsx',
+        'src/components/home/HomeFeatureGrid.tsx',
+        'src/components/home/ThriveGenHub.tsx',
+        'src/components/cards/SpecialBundleCard.tsx',
+        'src/components/cards/LiveWorkshopCard.tsx',
+        'src/components/cards/ResumeLearningCard.tsx',
+        'src/components/cards/SummitCard.tsx',
+        'src/components/cards/YouTubeCard.tsx',
+      ];
+      for (const relPath of expoImageComponents) {
+        const src = readRepoFile(relPath);
+        expect(src).toContain("from 'expo-image'");
+        expect(src).toContain('cachePolicy="memory-disk"');
+        expect(src).toContain('recyclingKey=');
+      }
+    });
   });
 });

@@ -46,10 +46,12 @@ function runTests() {
   assert.strictEqual(homeScreen.includes('windowSize={3}'), true, 'HomeScreen should configure windowSize={3}');
   console.log('✓ Scope 2: Virtualization tuned to prevent memory spikes and sustain 60 FPS scrolling');
 
-  // Test 4: Scope 3 - Native HTTP Image Cache Headers
+  // Test 4: Scope 3 - Native HTTP & Glide/SDWebImage Caching
   console.log('\n[Scope 3] Verifying thumbnail image caching...');
   const courseCard = fs.readFileSync(path.join(__dirname, '..', 'src', 'components', 'cards', 'CourseCard.tsx'), 'utf8');
   assert.strictEqual(courseCard.includes("cache: 'force-cache'"), true, 'CourseCard should use force-cache for thumbnail images');
+  assert.strictEqual(courseCard.includes("from 'expo-image'"), true, 'CourseCard should render thumbnails via expo-image (Glide/SDWebImage)');
+  assert.strictEqual(courseCard.includes('cachePolicy="memory-disk"'), true, 'CourseCard should enable memory-disk caching in expo-image');
   
   const courseDetail = fs.readFileSync(path.join(__dirname, '..', 'src', 'screens', 'CourseDetailScreen.tsx'), 'utf8');
   const courseDetailHero = fs.existsSync(path.join(__dirname, '..', 'src', 'components', 'course-detail', 'CourseDetailHero.tsx'))

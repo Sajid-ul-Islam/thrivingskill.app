@@ -1,5 +1,6 @@
 import React from 'react';
-import { View, Text, StyleSheet, FlatList, Image, Platform } from 'react-native';
+import { View, Text, StyleSheet, FlatList, Platform } from 'react-native';
+import { Image } from 'expo-image';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useTheme } from '../../context/ThemeContext';
 import { useLanguage } from '../../context/LanguageContext';
@@ -181,8 +182,10 @@ export const HomeBlogInsightsFeed: React.FC<HomeBlogInsightsFeedProps> = React.m
                         'https://images.unsplash.com/photo-1516321318423-f06f85e504b3?w=800&auto=format&fit=crop&q=80'
                     )}
                     style={styles.thumbnailImage}
-                    resizeMode="cover"
-                    {...(Platform.OS === 'web' ? { referrerPolicy: 'no-referrer' } : {})}
+                    contentFit="cover"
+                    cachePolicy="memory-disk"
+                    transition={150}
+                    recyclingKey={String(item.id)}
                   />
                   <View style={[styles.categoryTag, { backgroundColor: 'rgba(16, 47, 83, 0.9)' }]}>
                     <Text style={styles.categoryTagText}>{categoryName}</Text>

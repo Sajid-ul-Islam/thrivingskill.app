@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
-import { View, Text, StyleSheet, Image, Linking, Platform } from 'react-native';
+import { View, Text, StyleSheet, Linking } from 'react-native';
+import { Image } from 'expo-image';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { SpringPressable } from '../common';
 import { Workshop } from '../../types';
@@ -87,12 +88,12 @@ export const LiveWorkshopCard: React.FC<LiveWorkshopCardProps> = ({ workshop }) 
       <View style={styles.imageWrapper}>
         <Image
           source={imageSource}
-          style={[
-            styles.thumbnail,
-            (thumbError || !workshop.thumbnail) && { resizeMode: 'contain' },
-          ]}
+          style={styles.thumbnail}
+          contentFit={thumbError || !workshop.thumbnail ? 'contain' : 'cover'}
+          cachePolicy="memory-disk"
+          transition={150}
+          recyclingKey={workshop.id}
           onError={() => setThumbError(true)}
-          {...(Platform.OS === 'web' ? { referrerPolicy: 'no-referrer' } : {})}
         />
         <View style={styles.badgeRow}>
           <View style={[styles.liveBadge, workshop.isLive && styles.liveBadgeActive]}>
@@ -160,12 +161,12 @@ export const LiveWorkshopCard: React.FC<LiveWorkshopCardProps> = ({ workshop }) 
         <View style={styles.speakerRow}>
           <Image
             source={speakerAvatarSource}
-            style={[
-              styles.speakerAvatar,
-              (speakerAvatarError || !workshop.speaker.avatar) && { resizeMode: 'contain' },
-            ]}
+            style={styles.speakerAvatar}
+            contentFit={speakerAvatarError || !workshop.speaker.avatar ? 'contain' : 'cover'}
+            cachePolicy="memory-disk"
+            transition={120}
+            recyclingKey={`${workshop.id}-speaker`}
             onError={() => setSpeakerAvatarError(true)}
-            {...(Platform.OS === 'web' ? { referrerPolicy: 'no-referrer' } : {})}
           />
           <View style={styles.speakerCol}>
             <Text style={[styles.speakerName, { color: colors.text }]}>

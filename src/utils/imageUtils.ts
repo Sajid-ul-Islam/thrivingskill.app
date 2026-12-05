@@ -1,11 +1,23 @@
-import { Platform, ImageSourcePropType } from 'react-native';
+import { Platform } from 'react-native';
 import { Env } from '../config/env';
+
+/**
+ * Strongly-typed image source compatible with both `expo-image` (Glide/SDWebImage)
+ * and React Native's core `<Image>` component without casts.
+ */
+export type SafeImageSource =
+  | number
+  | {
+      uri: string;
+      cache?: 'force-cache';
+      headers?: Record<string, string>;
+    };
 
 /**
  * Authentic bundled team & faculty assets from assets/team/
  * Matches canonical instructors, founders, and leaders from https://thrivingskill.com
  */
-export const INSTRUCTOR_LOCAL_AVATARS: Record<string, ImageSourcePropType> = {
+export const INSTRUCTOR_LOCAL_AVATARS: Record<string, SafeImageSource> = {
   // Founders & Executive Leadership
   mahmud: require('../../assets/team/abdullah_al_mahmud.jpeg'),
   abdullah: require('../../assets/team/abdullah_al_mahmud.jpeg'),
@@ -38,8 +50,8 @@ export const INSTRUCTOR_LOCAL_AVATARS: Record<string, ImageSourcePropType> = {
 export function getInstructorAvatarSource(
   name?: string | null,
   rawUri?: string | null,
-  fallbackSource: ImageSourcePropType = require('../../assets/icon.png')
-): ImageSourcePropType {
+  fallbackSource: SafeImageSource = require('../../assets/icon.png')
+): SafeImageSource {
   if (name && typeof name === 'string') {
     const cleanName = name.toLowerCase().trim();
     for (const [key, asset] of Object.entries(INSTRUCTOR_LOCAL_AVATARS)) {
@@ -87,8 +99,8 @@ export function getSafeImageUri(rawUri?: string | null): string {
  */
 export function getSafeImageSource(
   rawUri?: string | null,
-  fallbackSource: ImageSourcePropType = require('../../assets/icon.png')
-): ImageSourcePropType {
+  fallbackSource: SafeImageSource = require('../../assets/icon.png')
+): SafeImageSource {
   const safeUri = getSafeImageUri(rawUri);
   if (!safeUri) {
     return fallbackSource;

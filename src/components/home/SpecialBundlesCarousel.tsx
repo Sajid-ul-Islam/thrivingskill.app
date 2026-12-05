@@ -1,5 +1,6 @@
 import React, { useRef } from 'react';
-import { View, Text, StyleSheet, FlatList, Image, Platform } from 'react-native';
+import { View, Text, StyleSheet, FlatList, Platform } from 'react-native';
+import { Image } from 'expo-image';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useTheme } from '../../context/ThemeContext';
 import { useLanguage } from '../../context/LanguageContext';
@@ -99,8 +100,10 @@ export const SpecialBundlesCarousel: React.FC<SpecialBundlesCarouselProps> = Rea
                   <Image
                     source={getSafeImageSource(item.posterUrl)}
                     style={styles.posterImage}
-                    resizeMode="cover"
-                    {...(Platform.OS === 'web' ? { referrerPolicy: 'no-referrer' } : {})}
+                    contentFit="cover"
+                    cachePolicy="memory-disk"
+                    transition={150}
+                    recyclingKey={item.id}
                   />
                   {/* Discount Badge */}
                   <View style={styles.discountBadge}>

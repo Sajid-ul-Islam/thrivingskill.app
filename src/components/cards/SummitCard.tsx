@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
-import { View, Text, StyleSheet, Image, Alert, Platform } from 'react-native';
+import { View, Text, StyleSheet, Alert } from 'react-native';
+import { Image } from 'expo-image';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { SpringPressable } from '../common';
 import { SkillsSummit } from '../../types';
@@ -57,12 +58,12 @@ export const SummitCard: React.FC<SummitCardProps> = ({ summit }) => {
       <View style={styles.imageContainer}>
         <Image
           source={bannerSource}
-          style={[
-            styles.bannerImage,
-            (bannerError || !summit.bannerImage) && { resizeMode: 'contain' },
-          ]}
+          style={styles.bannerImage}
+          contentFit={bannerError || !summit.bannerImage ? 'contain' : 'cover'}
+          cachePolicy="memory-disk"
+          transition={150}
+          recyclingKey={summit.id}
           onError={() => setBannerError(true)}
-          {...(Platform.OS === 'web' ? { referrerPolicy: 'no-referrer' } : {})}
         />
         <View
           style={[

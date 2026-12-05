@@ -1,5 +1,6 @@
 import React from 'react';
-import { View, Text, StyleSheet, Image, Platform } from 'react-native';
+import { View, Text, StyleSheet } from 'react-native';
+import { Image } from 'expo-image';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { SpringPressable } from '../common';
 import { SpecialBundle } from '../../types';
@@ -34,7 +35,10 @@ export const SpecialBundleCard: React.FC<SpecialBundleCardProps> = ({ bundle, on
         <Image
           source={getSafeImageSource(bundle.thumbnail)}
           style={styles.thumbnail}
-          {...(Platform.OS === 'web' ? { referrerPolicy: 'no-referrer' } : {})}
+          contentFit="cover"
+          cachePolicy="memory-disk"
+          transition={150}
+          recyclingKey={bundle.id}
         />
         <View style={styles.badgeRow}>
           <View style={styles.bundleBadge}>

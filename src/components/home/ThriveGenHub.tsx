@@ -1,5 +1,6 @@
 import React, { useState, useMemo } from 'react';
-import { View, Text, StyleSheet, ScrollView, FlatList, Image, Platform } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, FlatList, Platform } from 'react-native';
+import { Image } from 'expo-image';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useTheme } from '../../context/ThemeContext';
 import { useLanguage } from '../../context/LanguageContext';
@@ -387,8 +388,10 @@ export const ThriveGenHub: React.FC<ThriveGenHubProps> = ({
                 <Image
                   source={getSafeImageSource(item.imageUrl)}
                   style={styles.thumbnailImage}
-                  resizeMode="cover"
-                  {...(Platform.OS === 'web' ? { referrerPolicy: 'no-referrer' } : {})}
+                  contentFit="cover"
+                  cachePolicy="memory-disk"
+                  transition={150}
+                  recyclingKey={item.id}
                 />
                 <View style={[styles.cardBadge, { backgroundColor: '#102F53' }]}>
                   <Text style={styles.cardBadgeText}>{item.badge}</Text>

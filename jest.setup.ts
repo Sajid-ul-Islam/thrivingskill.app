@@ -55,6 +55,30 @@ jest.mock('@sentry/react-native', () => ({
   setTag: jest.fn(),
 }));
 
+jest.mock('expo-image', () => {
+  const React = require('react');
+  const { Image: RNImage, ImageBackground: RNImageBackground } = require('react-native');
+
+  const ExpoImageMock = React.forwardRef((props: any, ref: any) =>
+    React.createElement(RNImage, { ...props, ref })
+  );
+  ExpoImageMock.displayName = 'ExpoImageMock';
+  ExpoImageMock.prefetch = jest.fn(async () => true);
+  ExpoImageMock.clearDiskCache = jest.fn(async () => true);
+  ExpoImageMock.clearMemoryCache = jest.fn(async () => true);
+
+  const ExpoImageBackgroundMock = React.forwardRef((props: any, ref: any) =>
+    React.createElement(RNImageBackground, { ...props, ref })
+  );
+  ExpoImageBackgroundMock.displayName = 'ExpoImageBackgroundMock';
+
+  return {
+    __esModule: true,
+    Image: ExpoImageMock,
+    ImageBackground: ExpoImageBackgroundMock,
+  };
+});
+
 // Default global fetch guard: fail loudly if any test forgets to mock fetch
 globalThis.fetch = jest.fn(() =>
   Promise.reject(new Error('Unmocked network request attempted during Jest unit tests'))
