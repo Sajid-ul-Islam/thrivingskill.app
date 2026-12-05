@@ -645,32 +645,34 @@ class TSMB_Analytics_Service
         $course_filter_id = intval($filters['course_id'] ?? 0);
 
         if (self::table_exists($lp_items_table)) {
-            $course_ui_clause = $course_filter_id > 0
-                ? $wpdb->prepare(' AND ui.item_id = %d', $course_filter_id)
-                : '';
-
-            $enrolled_learners_all_time = intval(
-                $wpdb->get_var(
-                    "SELECT COUNT(DISTINCT ui.user_id)
+            $enrolled_all_sql = "SELECT COUNT(DISTINCT ui.user_id)
                      FROM {$lp_items_table} ui
                      INNER JOIN {$wpdb->posts} p ON p.ID = ui.item_id
                      WHERE ui.item_type = 'lp_course'
                        AND p.post_type = 'lp_course'
                        AND p.post_status = 'publish'
-                       AND ui.status IN ('enrolled', 'finished', 'purchased'){$course_ui_clause}"
+                       AND ui.status IN ('enrolled', 'finished', 'purchased')";
+            $enrolled_learners_all_time = intval(
+                $wpdb->get_var(
+                    $course_filter_id > 0
+                        ? $wpdb->prepare($enrolled_all_sql . ' AND ui.item_id = %d', $course_filter_id)
+                        : $enrolled_all_sql
                 )
             );
 
-            $completed_learners_all_time = intval(
-                $wpdb->get_var(
-                    "SELECT COUNT(DISTINCT ui.user_id)
+            $completed_all_sql = "SELECT COUNT(DISTINCT ui.user_id)
                      FROM {$lp_items_table} ui
                      INNER JOIN {$wpdb->posts} p ON p.ID = ui.item_id
                      WHERE ui.item_type = 'lp_course'
                        AND p.post_type = 'lp_course'
                        AND p.post_status = 'publish'
                        AND ui.status = 'finished'
-                       AND (ui.graduation IS NULL OR ui.graduation != 'failed'){$course_ui_clause}"
+                       AND (ui.graduation IS NULL OR ui.graduation != 'failed')";
+            $completed_learners_all_time = intval(
+                $wpdb->get_var(
+                    $course_filter_id > 0
+                        ? $wpdb->prepare($completed_all_sql . ' AND ui.item_id = %d', $course_filter_id)
+                        : $completed_all_sql
                 )
             );
 
@@ -685,6 +687,14 @@ class TSMB_Analytics_Service
                     )
                 );
             } else {
+                $course_ui_sql = $course_filter_id > 0 ? ' AND ui.item_id = %d' : '';
+                $period_args   = [];
+                if ($course_filter_id > 0) {
+                    $period_args[] = $course_filter_id;
+                }
+                $period_args[] = $filters['start_gmt'];
+                $period_args[] = $filters['end_gmt'];
+
                 $enrolled_learners_period = intval(
                     $wpdb->get_var(
                         $wpdb->prepare(
@@ -694,11 +704,10 @@ class TSMB_Analytics_Service
                              WHERE ui.item_type = 'lp_course'
                                AND p.post_type = 'lp_course'
                                AND p.post_status = 'publish'
-                               AND ui.status IN ('enrolled', 'finished', 'purchased'){$course_ui_clause}
+                               AND ui.status IN ('enrolled', 'finished', 'purchased'){$course_ui_sql}
                                AND ui.start_time >= %s
                                AND ui.start_time <= %s",
-                            $filters['start_gmt'],
-                            $filters['end_gmt']
+                            ...$period_args
                         )
                     )
                 );
@@ -938,12 +947,16 @@ class TSMB_Analytics_Service
         ];
 
         if (self::table_exists($lp_items_table)) {
-            $course_where = $course_filter_id > 0
-                ? $wpdb->prepare(' AND ui.item_id = %d', $course_filter_id)
-                : '';
+            $course_where = $course_filter_id > 0 ? ' AND ui.item_id = %d' : '';
 
             $last_ui_id = 0;
             do {
+                $enr_args = [$last_ui_id];
+                if ($course_filter_id > 0) {
+                    $enr_args[] = $course_filter_id;
+                }
+                $enr_args[] = self::USER_BATCH_SIZE;
+
                 $enr_rows = $wpdb->get_results(
                     $wpdb->prepare(
                         "SELECT ui.user_item_id, ui.user_id, ui.item_id AS course_id,
@@ -962,8 +975,7 @@ class TSMB_Analytics_Service
                            AND ui.user_item_id > %d{$course_where}
                          ORDER BY ui.user_item_id ASC
                          LIMIT %d",
-                        $last_ui_id,
-                        self::USER_BATCH_SIZE
+                        ...$enr_args
                     ),
                     ARRAY_A
                 );

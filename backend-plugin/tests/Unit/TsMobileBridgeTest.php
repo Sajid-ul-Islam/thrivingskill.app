@@ -381,6 +381,12 @@ final class TsMobileBridgeTest extends TestCase
 
     public function test_lesson_detail_extracts_trimmed_meta_and_post_content_videos(): void
     {
+        TSMB_Test_State::$posts[501] = (object) [
+            'ID'          => 501,
+            'post_type'   => 'lp_course',
+            'post_status' => 'publish',
+            'post_title'  => 'Published Preview Course',
+        ];
         TSMB_Test_State::$posts[950] = (object) [
             'ID'           => 950,
             'post_type'    => 'lp_lesson',
@@ -389,6 +395,7 @@ final class TsMobileBridgeTest extends TestCase
             'post_content' => 'Watch this lesson.',
             'post_excerpt' => 'Summary',
         ];
+        TSMB_Test_State::$lesson_courses[950] = [501];
         TSMB_Test_State::$post_meta[950]['_lp_preview'] = 'yes';
         TSMB_Test_State::$post_meta[950]['_lp_lesson_video_intro'] = "  https://player.vimeo.com/video/1228513027?h=abc123  \n";
 
@@ -407,6 +414,7 @@ final class TsMobileBridgeTest extends TestCase
             'post_content' => '<p>Intro</p><iframe src="//player.vimeo.com/video/987654321"></iframe>',
             'post_excerpt' => '',
         ];
+        TSMB_Test_State::$lesson_courses[951] = [501];
         TSMB_Test_State::$post_meta[951]['_lp_preview'] = 'yes';
 
         $res2 = TSMB_Rest_API::get_lesson_detail(new WP_REST_Request([], ['id' => 951]));

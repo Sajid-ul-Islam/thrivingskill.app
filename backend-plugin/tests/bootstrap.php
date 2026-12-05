@@ -612,7 +612,7 @@ final class TSMB_Fake_WPDB
         }
 
         // Analytics: reverse Woo link query joining wp_postmeta pm + wp_posts p
-        if (strpos($sql, 'FROM wp_postmeta pm') !== false && strpos($sql, 'wp_posts p') !== false) {
+        if (strpos($sql, 'SELECT DISTINCT pm.meta_value') !== false && strpos($sql, 'FROM wp_postmeta pm') !== false) {
             $want_vals = array_map('strval', $args);
             $out       = [];
             foreach (TSMB_Test_State::$posts as $p) {
