@@ -1,4 +1,12 @@
-import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
+import React, {
+  createContext,
+  useContext,
+  useState,
+  useEffect,
+  useCallback,
+  useMemo,
+  useRef,
+} from 'react';
 import { AppState, AppStateStatus, Platform } from 'react-native';
 import { HttpClient } from '../services/api/httpClient';
 import { Env } from '../config/env';
@@ -230,19 +238,18 @@ export const NetworkProvider: React.FC<{ children: React.ReactNode }> = ({ child
     setIsOffline(false);
   }, []);
 
-  return (
-    <NetworkContext.Provider
-      value={{
-        isOffline,
-        isChecking,
-        lastErrorMessage,
-        retryConnection,
-        dismissOfflineBanner,
-      }}
-    >
-      {children}
-    </NetworkContext.Provider>
+  const value = useMemo<NetworkContextType>(
+    () => ({
+      isOffline,
+      isChecking,
+      lastErrorMessage,
+      retryConnection,
+      dismissOfflineBanner,
+    }),
+    [isOffline, isChecking, lastErrorMessage, retryConnection, dismissOfflineBanner]
   );
+
+  return <NetworkContext.Provider value={value}>{children}</NetworkContext.Provider>;
 };
 
 export const useNetwork = () => useContext(NetworkContext);

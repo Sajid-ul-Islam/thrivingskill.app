@@ -8,7 +8,6 @@ import {
   TouchableOpacity,
   RefreshControl,
   Platform,
-  LayoutAnimation,
 } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -59,32 +58,86 @@ const localStyles = StyleSheet.create({
   },
 });
 
-export const CoursesScreen: React.FC<CoursesScreenProps> = ({
+export const CoursesScreen: React.FC<CoursesScreenProps> = React.memo(function CoursesScreen({
   onNavigateToCourse,
   onOpenSubscription,
   onOpenNotifications,
   onOpenDrawer,
   onOpenSupport,
   onOpenSearch,
-}) => {
+}) {
   const { colors, isDark } = useTheme();
   const { isBangla } = useLanguage();
   const insets = useSafeAreaInsets();
   const { isTablet, isLandscape, numColumns, containerClampStyle, width } = useResponsive();
-  const state = useCoursesCatalogState(onOpenSearch);
+  const {
+    courses,
+    totalCourseCount,
+    isLoadingCourses,
+    coursesError,
+    refreshCourses,
+    selectedCategory,
+    setSelectedCategory,
+    searchQuery,
+    setSearchQuery,
+    bookmarkSet,
+    toggleBookmark,
+    userProgress,
+    getCourseProgressPercentage,
+    selectedLevel,
+    setSelectedLevel,
+    selectedPriceFilter,
+    selectedDurationFilter,
+    selectedSort,
+    viewMode,
+    setViewMode,
+    showHeaderSearch,
+    isScrolled,
+    showScrollTop,
+    localSearch,
+    setLocalSearch,
+    quickPeekCourse,
+    isQuickPeekVisible,
+    flatListRef,
+    searchInputRef,
+    departmentCountsMap,
+    departmentSections,
+    canonicalCategoryPills,
+    filtered,
+    hasActiveFilters,
+    isBrowsingDepartments,
+    handleOpenQuickPeek,
+    handleCloseQuickPeek,
+    handleSearchChange,
+    handleClearSearch,
+    handleCategorySelect,
+    handleLevelSelect,
+    handleDurationFilterSelect,
+    handlePriceFilterSelect,
+    handleSortToggle,
+    handleClearAllFilters,
+    handleScroll,
+    handleHeaderSearchPress,
+    handleDeptCardPress,
+  } = useCoursesCatalogState(onOpenSearch);
   const matchesDepartment = matchesCourseDepartment;
 
   const effectiveColumns = useMemo(() => {
-    if (state.isBrowsingDepartments) return 1;
-    if (state.viewMode === 'list') return isTablet && isLandscape ? 2 : 1;
+    if (isBrowsingDepartments) return 1;
+    if (viewMode === 'list') return isTablet && isLandscape ? 2 : 1;
     return numColumns;
-  }, [state.isBrowsingDepartments, state.viewMode, isTablet, isLandscape, numColumns]);
+  }, [isBrowsingDepartments, viewMode, isTablet, isLandscape, numColumns]);
 
-  const catalogCount = state.totalCourseCount || state.courses.length || 382;
+  const catalogCount = totalCourseCount || courses.length || 382;
+
+  const keyExtractor = useCallback(
+    (item: any) => (isBrowsingDepartments ? `dept-sec-${item.id}` : item.id),
+    [isBrowsingDepartments]
+  );
 
   const renderItem = useCallback(
     ({ item, index }: { item: any; index: number }) => {
-      if (state.isBrowsingDepartments) {
+      if (isBrowsingDepartments) {
         const dept = item as { id: string; title: string; courses: Course[] };
         const deptItemCount = dept.courses.length;
         const effectiveWidth = Math.min(width, 1100);
@@ -116,7 +169,7 @@ export const CoursesScreen: React.FC<CoursesScreenProps> = ({
               <TouchableOpacity
                 onPress={() => {
                   triggerHaptic('light');
-                  state.handleCategorySelect(dept.id);
+                  handleCategorySelect(dept.id);
                 }}
                 hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
                 style={styles.seeAllTouch}
@@ -135,10 +188,11 @@ export const CoursesScreen: React.FC<CoursesScreenProps> = ({
                   <CourseCard
                     course={dept.courses[0]}
                     horizontal={true}
-                    isBookmarked={state.bookmarks.includes(dept.courses[0].id)}
-                    isEnrolled={!!state.userProgress[dept.courses[0].id]}
+                    isBookmarked={bookmarkSet.has(dept.courses[0].id)}
+                    isEnrolled={!!userProgress[dept.courses[0].id]}
+                    progressPercent={getCourseProgressPercentage(dept.courses[0].id)}
                     onPress={() => onNavigateToCourse(dept.courses[0].id)}
-                    onLongPress={() => state.handleOpenQuickPeek(dept.courses[0])}
+                    onLongPress={() => handleOpenQuickPeek(dept.courses[0])}
                   />
                 </StaggeredFadeIn>
               </View>
@@ -159,10 +213,11 @@ export const CoursesScreen: React.FC<CoursesScreenProps> = ({
                   >
                     <CourseCard
                       course={courseItem}
-                      isBookmarked={state.bookmarks.includes(courseItem.id)}
-                      isEnrolled={!!state.userProgress[courseItem.id]}
+                      isBookmarked={bookmarkSet.has(courseItem.id)}
+                      isEnrolled={!!userProgress[courseItem.id]}
+                      progressPercent={getCourseProgressPercentage(courseItem.id)}
                       onPress={() => onNavigateToCourse(courseItem.id)}
-                      onLongPress={() => state.handleOpenQuickPeek(courseItem)}
+                      onLongPress={() => handleOpenQuickPeek(courseItem)}
                     />
                   </StaggeredFadeIn>
                 ))}
@@ -185,10 +240,11 @@ export const CoursesScreen: React.FC<CoursesScreenProps> = ({
                   >
                     <CourseCard
                       course={courseItem}
-                      isBookmarked={state.bookmarks.includes(courseItem.id)}
-                      isEnrolled={!!state.userProgress[courseItem.id]}
+                      isBookmarked={bookmarkSet.has(courseItem.id)}
+                      isEnrolled={!!userProgress[courseItem.id]}
+                      progressPercent={getCourseProgressPercentage(courseItem.id)}
                       onPress={() => onNavigateToCourse(courseItem.id)}
-                      onLongPress={() => state.handleOpenQuickPeek(courseItem)}
+                      onLongPress={() => handleOpenQuickPeek(courseItem)}
                     />
                   </StaggeredFadeIn>
                 )}
@@ -198,25 +254,36 @@ export const CoursesScreen: React.FC<CoursesScreenProps> = ({
         );
       }
 
+      const course = item as Course;
       return (
         <StaggeredFadeIn
           index={index}
           style={[styles.cardItemWrapper, effectiveColumns > 1 && styles.gridCardItem]}
         >
           <CourseCard
-            course={item as Course}
-            horizontal={state.viewMode === 'list'}
-            isBookmarked={state.bookmarks.includes((item as Course).id)}
-            isEnrolled={!!state.userProgress[(item as Course).id]}
-            onPress={() => onNavigateToCourse(item.id)}
-            onLongPress={() => state.handleOpenQuickPeek(item as Course)}
+            course={course}
+            horizontal={viewMode === 'list'}
+            isBookmarked={bookmarkSet.has(course.id)}
+            isEnrolled={!!userProgress[course.id]}
+            progressPercent={getCourseProgressPercentage(course.id)}
+            onPress={() => onNavigateToCourse(course.id)}
+            onLongPress={() => handleOpenQuickPeek(course)}
           />
         </StaggeredFadeIn>
       );
     },
     [
-      state,
-      colors,
+      isBrowsingDepartments,
+      viewMode,
+      bookmarkSet,
+      userProgress,
+      getCourseProgressPercentage,
+      handleCategorySelect,
+      handleOpenQuickPeek,
+      colors.text,
+      colors.textMuted,
+      colors.primary,
+      colors.surfaceSubtle,
       isDark,
       isBangla,
       onNavigateToCourse,
@@ -234,72 +301,84 @@ export const CoursesScreen: React.FC<CoursesScreenProps> = ({
         label: isBangla ? 'ক্যারিয়ার ট্র্যাক' : 'Career Track',
         icon: 'ribbon-outline',
         iconColor: colors.accent,
-        selected: state.selectedCategory === 'career-track',
+        selected: selectedCategory === 'career-track',
         onPress: () =>
-          state.handleCategorySelect(
-            state.selectedCategory === 'career-track' ? 'all' : 'career-track'
-          ),
+          handleCategorySelect(selectedCategory === 'career-track' ? 'all' : 'career-track'),
       },
       {
         key: 'beginner',
         label: isBangla ? 'বিগিনার' : 'Beginner',
         icon: 'school-outline',
         iconColor: colors.primary,
-        selected: state.selectedLevel === 'Beginner',
-        onPress: () =>
-          state.handleLevelSelect(state.selectedLevel === 'Beginner' ? 'All' : 'Beginner'),
+        selected: selectedLevel === 'Beginner',
+        onPress: () => handleLevelSelect(selectedLevel === 'Beginner' ? 'All' : 'Beginner'),
       },
       {
         key: 'advanced',
         label: isBangla ? 'অ্যাডভান্সড' : 'Advanced',
         icon: 'trending-up-outline',
         iconColor: colors.primary,
-        selected: state.selectedLevel === 'Advanced',
-        onPress: () =>
-          state.handleLevelSelect(state.selectedLevel === 'Advanced' ? 'All' : 'Advanced'),
+        selected: selectedLevel === 'Advanced',
+        onPress: () => handleLevelSelect(selectedLevel === 'Advanced' ? 'All' : 'Advanced'),
       },
       {
         key: 'short',
         label: isBangla ? 'সংক্ষিপ্ত (<৩ঘ)' : 'Short (<3h)',
         icon: 'flash-outline',
         iconColor: colors.primary,
-        selected: state.selectedDurationFilter === 'short',
+        selected: selectedDurationFilter === 'short',
         onPress: () =>
-          state.handleDurationFilterSelect(
-            state.selectedDurationFilter === 'short' ? 'all' : 'short'
-          ),
+          handleDurationFilterSelect(selectedDurationFilter === 'short' ? 'all' : 'short'),
       },
       {
         key: 'in-depth',
         label: isBangla ? 'ইন-ডেপ্থ (৩ঘ+)' : 'In-depth (3h+)',
         icon: 'time-outline',
         iconColor: colors.primary,
-        selected: state.selectedDurationFilter === 'in-depth',
+        selected: selectedDurationFilter === 'in-depth',
         onPress: () =>
-          state.handleDurationFilterSelect(
-            state.selectedDurationFilter === 'in-depth' ? 'all' : 'in-depth'
-          ),
+          handleDurationFilterSelect(selectedDurationFilter === 'in-depth' ? 'all' : 'in-depth'),
       },
       {
         key: 'free',
         label: isBangla ? 'ফ্রি' : 'Free',
         icon: 'gift-outline',
         iconColor: colors.primary,
-        selected: state.selectedPriceFilter === 'free',
-        onPress: () =>
-          state.handlePriceFilterSelect(state.selectedPriceFilter === 'free' ? 'all' : 'free'),
+        selected: selectedPriceFilter === 'free',
+        onPress: () => handlePriceFilterSelect(selectedPriceFilter === 'free' ? 'all' : 'free'),
       },
       {
         key: 'paid',
         label: isBangla ? 'পেইড' : 'Paid',
         icon: 'card-outline',
         iconColor: colors.accent,
-        selected: state.selectedPriceFilter === 'paid',
-        onPress: () =>
-          state.handlePriceFilterSelect(state.selectedPriceFilter === 'paid' ? 'all' : 'paid'),
+        selected: selectedPriceFilter === 'paid',
+        onPress: () => handlePriceFilterSelect(selectedPriceFilter === 'paid' ? 'all' : 'paid'),
       },
     ],
-    [isBangla, colors, state]
+    [
+      isBangla,
+      colors.accent,
+      colors.primary,
+      selectedCategory,
+      selectedLevel,
+      selectedDurationFilter,
+      selectedPriceFilter,
+      handleCategorySelect,
+      handleLevelSelect,
+      handleDurationFilterSelect,
+      handlePriceFilterSelect,
+    ]
+  );
+
+  const handleResetCategory = useCallback(
+    () => handleCategorySelect('all'),
+    [handleCategorySelect]
+  );
+  const handleResetLevel = useCallback(() => handleLevelSelect('All'), [handleLevelSelect]);
+  const handleResetDuration = useCallback(
+    () => handleDurationFilterSelect('all'),
+    [handleDurationFilterSelect]
   );
 
   const renderHeader = useMemo(
@@ -309,32 +388,32 @@ export const CoursesScreen: React.FC<CoursesScreenProps> = ({
           colors={colors}
           isDark={isDark}
           isBangla={isBangla}
-          localSearch={state.localSearch}
-          searchQuery={state.searchQuery}
-          selectedCategory={state.selectedCategory}
-          selectedPriceFilter={state.selectedPriceFilter}
-          searchInputRef={state.searchInputRef}
-          onSearchChange={state.handleSearchChange}
-          onClearSearch={state.handleClearSearch}
-          onSelectPriceFilter={state.handlePriceFilterSelect}
-          onSelectCategory={state.handleCategorySelect}
-          onClearAllFilters={state.handleClearAllFilters}
+          localSearch={localSearch}
+          searchQuery={searchQuery}
+          selectedCategory={selectedCategory}
+          selectedPriceFilter={selectedPriceFilter}
+          searchInputRef={searchInputRef}
+          onSearchChange={handleSearchChange}
+          onClearSearch={handleClearSearch}
+          onSelectPriceFilter={handlePriceFilterSelect}
+          onSelectCategory={handleCategorySelect}
+          onClearAllFilters={handleClearAllFilters}
         />
 
         <DepartmentCategoryGrid
-          selectedDeptId={state.selectedCategory === 'all' ? null : state.selectedCategory}
-          onSelectDepartment={state.handleDeptCardPress}
-          departmentCounts={state.departmentCountsMap}
-          onReset={() => state.handleCategorySelect('all')}
+          selectedDeptId={selectedCategory === 'all' ? null : selectedCategory}
+          onSelectDepartment={handleDeptCardPress}
+          departmentCounts={departmentCountsMap}
+          onReset={handleResetCategory}
           showHeader={true}
           isCollapsible={true}
           initialVisibleCount={4}
         />
 
         <CategoryPills
-          selectedId={state.selectedCategory}
-          categories={state.canonicalCategoryPills}
-          onSelect={state.handleCategorySelect}
+          selectedId={selectedCategory}
+          categories={canonicalCategoryPills}
+          onSelect={handleCategorySelect}
         />
 
         <View style={styles.filterRow}>
@@ -383,9 +462,9 @@ export const CoursesScreen: React.FC<CoursesScreenProps> = ({
               </TouchableOpacity>
             ))}
 
-            {(state.selectedLevel !== 'All' ||
-              state.selectedDurationFilter !== 'all' ||
-              state.selectedPriceFilter !== 'all') && (
+            {(selectedLevel !== 'All' ||
+              selectedDurationFilter !== 'all' ||
+              selectedPriceFilter !== 'all') && (
               <TouchableOpacity
                 style={[
                   styles.quickFilterChip,
@@ -396,9 +475,9 @@ export const CoursesScreen: React.FC<CoursesScreenProps> = ({
                 ]}
                 onPress={() => {
                   triggerHaptic('light');
-                  state.handleLevelSelect('All');
-                  state.handleDurationFilterSelect('all');
-                  state.handlePriceFilterSelect('all');
+                  handleLevelSelect('All');
+                  handleDurationFilterSelect('all');
+                  handlePriceFilterSelect('all');
                 }}
                 accessibilityRole="button"
                 hitSlop={{ top: 8, bottom: 8, left: 6, right: 6 }}
@@ -417,12 +496,11 @@ export const CoursesScreen: React.FC<CoursesScreenProps> = ({
                 key={mode}
                 style={[
                   localStyles.viewToggleBtn,
-                  state.viewMode === mode && { backgroundColor: colors.surfaceSubtle },
+                  viewMode === mode && { backgroundColor: colors.surfaceSubtle },
                 ]}
                 onPress={() => {
                   triggerHaptic('selection');
-                  LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
-                  state.setViewMode(mode);
+                  setViewMode(mode);
                 }}
                 accessibilityRole="button"
                 accessibilityLabel={`Switch to ${mode} layout`}
@@ -430,7 +508,7 @@ export const CoursesScreen: React.FC<CoursesScreenProps> = ({
                 <Ionicons
                   name={mode === 'grid' ? 'grid-outline' : 'list-outline'}
                   size={18}
-                  color={state.viewMode === mode ? colors.primary : colors.textLight}
+                  color={viewMode === mode ? colors.primary : colors.textLight}
                 />
               </TouchableOpacity>
             ))}
@@ -440,47 +518,78 @@ export const CoursesScreen: React.FC<CoursesScreenProps> = ({
         <CoursesResultMetaBar
           colors={colors}
           isBangla={isBangla}
-          filteredCount={state.filtered.length}
-          selectedPriceFilter={state.selectedPriceFilter}
-          selectedSort={state.selectedSort}
-          selectedCategory={state.selectedCategory}
-          selectedLevel={state.selectedLevel}
-          selectedDurationFilter={state.selectedDurationFilter}
-          searchQuery={state.searchQuery}
-          hasActiveFilters={state.hasActiveFilters}
-          canonicalCategoryPills={state.canonicalCategoryPills}
-          onSelectPriceFilter={state.handlePriceFilterSelect}
-          onSortToggle={state.handleSortToggle}
-          onClearSearch={state.handleClearSearch}
-          onClearCategory={() => state.handleCategorySelect('all')}
-          onClearLevel={() => state.handleLevelSelect('All')}
-          onClearDuration={() => state.handleDurationFilterSelect('all')}
-          onClearAllFilters={state.handleClearAllFilters}
+          filteredCount={filtered.length}
+          selectedPriceFilter={selectedPriceFilter}
+          selectedSort={selectedSort}
+          selectedCategory={selectedCategory}
+          selectedLevel={selectedLevel}
+          selectedDurationFilter={selectedDurationFilter}
+          searchQuery={searchQuery}
+          hasActiveFilters={hasActiveFilters}
+          canonicalCategoryPills={canonicalCategoryPills}
+          onSelectPriceFilter={handlePriceFilterSelect}
+          onSortToggle={handleSortToggle}
+          onClearSearch={handleClearSearch}
+          onClearCategory={handleResetCategory}
+          onClearLevel={handleResetLevel}
+          onClearDuration={handleResetDuration}
+          onClearAllFilters={handleClearAllFilters}
         />
       </View>
     ),
-    [colors, isDark, isBangla, state, quickFilterOptions]
+    [
+      colors,
+      isDark,
+      isBangla,
+      localSearch,
+      searchQuery,
+      selectedCategory,
+      selectedPriceFilter,
+      selectedLevel,
+      selectedDurationFilter,
+      selectedSort,
+      viewMode,
+      filtered.length,
+      hasActiveFilters,
+      searchInputRef,
+      departmentCountsMap,
+      canonicalCategoryPills,
+      quickFilterOptions,
+      handleSearchChange,
+      handleClearSearch,
+      handlePriceFilterSelect,
+      handleCategorySelect,
+      handleClearAllFilters,
+      handleDeptCardPress,
+      handleLevelSelect,
+      handleDurationFilterSelect,
+      handleSortToggle,
+      handleResetCategory,
+      handleResetLevel,
+      handleResetDuration,
+      setViewMode,
+    ]
   );
 
   const renderEmpty = useMemo(() => {
-    if (state.isLoadingCourses && state.courses.length === 0) {
+    if (isLoadingCourses && courses.length === 0) {
       return (
         <View style={styles.coursesContainer}>
-          <CourseCardSkeleton horizontal={state.viewMode === 'list'} />
-          <CourseCardSkeleton horizontal={state.viewMode === 'list'} />
-          <CourseCardSkeleton horizontal={state.viewMode === 'list'} />
+          <CourseCardSkeleton horizontal={viewMode === 'list'} />
+          <CourseCardSkeleton horizontal={viewMode === 'list'} />
+          <CourseCardSkeleton horizontal={viewMode === 'list'} />
         </View>
       );
     }
-    if (state.coursesError && state.courses.length === 0) {
+    if (coursesError && courses.length === 0) {
       return (
         <View style={styles.coursesContainer}>
           <StateView
             mode="error"
             title={isBangla ? 'ক্যাটালগ লোড করা যায়নি' : 'Could not load catalog'}
-            message={state.coursesError}
+            message={coursesError}
             primaryActionLabel={isBangla ? 'আবার চেষ্টা করুন' : 'Retry'}
-            onPrimaryAction={state.refreshCourses}
+            onPrimaryAction={refreshCourses}
           />
         </View>
       );
@@ -489,21 +598,37 @@ export const CoursesScreen: React.FC<CoursesScreenProps> = ({
       <CoursesEmptyView
         colors={colors}
         isBangla={isBangla}
-        searchQuery={state.searchQuery}
-        selectedCategory={state.selectedCategory}
+        searchQuery={searchQuery}
+        selectedCategory={selectedCategory}
         onSelectSuggestion={(q) => {
-          state.setLocalSearch(q);
+          setLocalSearch(q);
           startTransition(() => {
-            state.setSearchQuery(q);
-            state.setSelectedCategory('all');
-            state.setSelectedLevel('All');
+            setSearchQuery(q);
+            setSelectedCategory('all');
+            setSelectedLevel('All');
           });
-          state.flatListRef.current?.scrollToOffset({ offset: 0, animated: false });
+          flatListRef.current?.scrollToOffset({ offset: 0, animated: false });
         }}
-        onClearAllFilters={state.handleClearAllFilters}
+        onClearAllFilters={handleClearAllFilters}
       />
     );
-  }, [state, isBangla, colors]);
+  }, [
+    isLoadingCourses,
+    courses.length,
+    viewMode,
+    coursesError,
+    isBangla,
+    refreshCourses,
+    colors,
+    searchQuery,
+    selectedCategory,
+    setLocalSearch,
+    setSearchQuery,
+    setSelectedCategory,
+    setSelectedLevel,
+    flatListRef,
+    handleClearAllFilters,
+  ]);
 
   // Keep reference bound for static verification tools while reusing shared filter helper
   void matchesDepartment;
@@ -517,9 +642,9 @@ export const CoursesScreen: React.FC<CoursesScreenProps> = ({
             ? `${catalogCount}+ প্রিমিয়াম কোর্স ও স্পেশাল বান্ডেল`
             : `${catalogCount}+ Premium Courses & Special Bundles`
         }
-        isScrolled={state.isScrolled}
-        showSearch={state.showHeaderSearch}
-        onOpenSearch={state.handleHeaderSearchPress}
+        isScrolled={isScrolled}
+        showSearch={showHeaderSearch}
+        onOpenSearch={handleHeaderSearchPress}
         onOpenSubscription={onOpenSubscription}
         onOpenNotifications={onOpenNotifications}
         onOpenDrawer={onOpenDrawer}
@@ -527,12 +652,10 @@ export const CoursesScreen: React.FC<CoursesScreenProps> = ({
       />
 
       <FlatList
-        key={`courses-flatlist-cols-${effectiveColumns}-${state.viewMode}`}
-        ref={state.flatListRef}
-        data={state.isBrowsingDepartments ? (state.departmentSections as any[]) : state.filtered}
-        keyExtractor={(item: any) =>
-          state.isBrowsingDepartments ? `dept-sec-${item.id}` : item.id
-        }
+        key={`courses-flatlist-cols-${effectiveColumns}-${viewMode}`}
+        ref={flatListRef}
+        data={isBrowsingDepartments ? (departmentSections as any[]) : filtered}
+        keyExtractor={keyExtractor}
         renderItem={renderItem}
         numColumns={effectiveColumns}
         columnWrapperStyle={effectiveColumns > 1 ? styles.gridColumnWrapper : undefined}
@@ -544,25 +667,25 @@ export const CoursesScreen: React.FC<CoursesScreenProps> = ({
           containerClampStyle,
           { paddingBottom: Math.max(insets.bottom, 16) + 84 },
         ]}
-        onScroll={state.handleScroll}
-        scrollEventThrottle={16}
+        onScroll={handleScroll}
+        scrollEventThrottle={64}
         initialNumToRender={6}
         maxToRenderPerBatch={8}
         windowSize={5}
         removeClippedSubviews={Platform.OS === 'android'}
         updateCellsBatchingPeriod={50}
         onScrollToIndexFailed={(info) => {
-          state.flatListRef.current?.scrollToOffset({
+          flatListRef.current?.scrollToOffset({
             offset: Math.max(0, info.averageItemLength * info.index),
             animated: true,
           });
         }}
         refreshControl={
           <RefreshControl
-            refreshing={state.isLoadingCourses}
+            refreshing={isLoadingCourses}
             onRefresh={() => {
               triggerHaptic('light');
-              state.refreshCourses();
+              refreshCourses();
             }}
             tintColor={colors.primary}
             colors={[colors.primary]}
@@ -571,21 +694,21 @@ export const CoursesScreen: React.FC<CoursesScreenProps> = ({
       />
 
       <ScrollToTopPill
-        visible={state.showScrollTop}
-        onPress={() => state.flatListRef.current?.scrollToOffset({ offset: 0, animated: true })}
+        visible={showScrollTop}
+        onPress={() => flatListRef.current?.scrollToOffset({ offset: 0, animated: true })}
         bottomOffset={Math.max(insets.bottom, 16) + 72}
       />
 
-      <CourseQuickPeekModal
-        visible={state.isQuickPeekVisible}
-        course={state.quickPeekCourse}
-        onClose={state.handleCloseQuickPeek}
-        onNavigateToCourse={onNavigateToCourse}
-        isBookmarked={
-          state.quickPeekCourse ? state.bookmarks.includes(state.quickPeekCourse.id) : false
-        }
-        onToggleBookmark={state.toggleBookmark}
-      />
+      {isQuickPeekVisible && quickPeekCourse && (
+        <CourseQuickPeekModal
+          visible={isQuickPeekVisible}
+          course={quickPeekCourse}
+          onClose={handleCloseQuickPeek}
+          onNavigateToCourse={onNavigateToCourse}
+          isBookmarked={bookmarkSet.has(quickPeekCourse.id)}
+          onToggleBookmark={toggleBookmark}
+        />
+      )}
     </View>
   );
-};
+});

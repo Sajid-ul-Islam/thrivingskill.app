@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback, useMemo } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { lightColors, darkColors, ThemeColors } from '../theme/colors';
 
@@ -38,31 +38,31 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     })();
   }, []);
 
-  const setTheme = (newMode: ThemeMode) => {
+  const setTheme = useCallback((newMode: ThemeMode) => {
     setModeState(newMode);
     AsyncStorage.setItem(THEME_STORAGE_KEY, newMode).catch(() => {});
-  };
+  }, []);
 
-  const toggleTheme = () => {
-    const next = mode === 'light' ? 'dark' : 'light';
-    setTheme(next);
-  };
+  const toggleTheme = useCallback(() => {
+    setModeState((prev) => {
+      const next = prev === 'light' ? 'dark' : 'light';
+      AsyncStorage.setItem(THEME_STORAGE_KEY, next).catch(() => {});
+      return next;
+    });
+  }, []);
 
-  const colors = mode === 'dark' ? darkColors : lightColors;
-
-  return (
-    <ThemeContext.Provider
-      value={{
-        mode,
-        colors,
-        toggleTheme,
-        setTheme,
-        isDark: mode === 'dark',
-      }}
-    >
-      {children}
-    </ThemeContext.Provider>
+  const value = useMemo<ThemeContextType>(
+    () => ({
+      mode,
+      colors: mode === 'dark' ? darkColors : lightColors,
+      toggleTheme,
+      setTheme,
+      isDark: mode === 'dark',
+    }),
+    [mode, toggleTheme, setTheme]
   );
+
+  return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;
 };
 
 export const useTheme = () => useContext(ThemeContext);

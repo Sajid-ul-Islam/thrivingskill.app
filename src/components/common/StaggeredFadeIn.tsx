@@ -1,12 +1,6 @@
-import React, { useEffect, useRef, useState } from 'react';
-import {
-  Animated,
-  StyleSheet,
-  ViewStyle,
-  StyleProp,
-  AccessibilityInfo,
-  Easing,
-} from 'react-native';
+import React, { useEffect, useRef } from 'react';
+import { Animated, View, StyleSheet, ViewStyle, StyleProp, Easing } from 'react-native';
+import { useReducedMotion } from '../../hooks/useReducedMotion';
 
 export interface StaggeredFadeInProps {
   index: number;
@@ -18,11 +12,12 @@ export interface StaggeredFadeInProps {
   style?: StyleProp<ViewStyle>;
 }
 
+const MAX_ANIMATED_INDEX = 6;
+
 /**
- * Choreographed staggered entrance for list/grid items.
- * Prevents abrupt content popping on network fetch completion.
- * Elevates cards with an exponential cubic-bezier deceleration curve.
- * Automatically falls back to instant opacity transition if reduced motion is enabled.
+ * Choreographed staggered entrance for above-the-fold list/grid items.
+ * Shares a single app-wide reduced-motion listener and skips animation allocation
+ * for off-screen recycled cards (index > 6) to keep 60fps scrolling overhead minimal.
  */
 export const StaggeredFadeIn: React.FC<StaggeredFadeInProps> = ({
   index,
@@ -33,28 +28,18 @@ export const StaggeredFadeIn: React.FC<StaggeredFadeInProps> = ({
   duration = 240,
   style,
 }) => {
-  const [reduceMotion, setReduceMotion] = useState(false);
+  const reduceMotion = useReducedMotion();
+  const shouldAnimate = index <= MAX_ANIMATED_INDEX;
+
+  const opacityAnim = useRef(new Animated.Value(shouldAnimate ? 0 : 1)).current;
+  const translateYAnim = useRef(new Animated.Value(shouldAnimate ? distance : 0)).current;
+  const hasAnimatedRef = useRef(!shouldAnimate);
 
   useEffect(() => {
-    let mounted = true;
-    AccessibilityInfo.isReduceMotionEnabled().then((enabled) => {
-      if (mounted) setReduceMotion(enabled);
-    });
-
-    const sub = AccessibilityInfo.addEventListener('reduceMotionChanged', (enabled) => {
-      if (mounted) setReduceMotion(enabled);
-    });
-
-    return () => {
-      mounted = false;
-      sub?.remove?.();
-    };
-  }, []);
-
-  const opacityAnim = useRef(new Animated.Value(0)).current;
-  const translateYAnim = useRef(new Animated.Value(distance)).current;
-
-  useEffect(() => {
+    if (!shouldAnimate || hasAnimatedRef.current) {
+      return;
+    }
+    hasAnimatedRef.current = true;
     const delay = Math.min(index * delayStep, maxDelay);
 
     if (reduceMotion) {
@@ -84,7 +69,20 @@ export const StaggeredFadeIn: React.FC<StaggeredFadeInProps> = ({
         useNativeDriver: true,
       }),
     ]).start();
-  }, [index, delayStep, maxDelay, distance, duration, reduceMotion, opacityAnim, translateYAnim]);
+  }, [
+    shouldAnimate,
+    index,
+    delayStep,
+    maxDelay,
+    duration,
+    reduceMotion,
+    opacityAnim,
+    translateYAnim,
+  ]);
+
+  if (!shouldAnimate) {
+    return <View style={[styles.container, style]}>{children}</View>;
+  }
 
   return (
     <Animated.View

@@ -91,6 +91,8 @@ export const AppModalHost: React.FC<AppModalHostProps> = ({
     minimizePlayer,
   ]);
 
+  const isAuthOpen = isAuthModalVisible || (!isAuthenticated && !isAuthLoading && !isSplashVisible);
+
   return (
     <>
       <BrandDrawer
@@ -105,69 +107,79 @@ export const AppModalHost: React.FC<AppModalHostProps> = ({
         onOpenCorporate={() => openModal('corporate')}
       />
 
-      <SupportContactModal visible={isModalOpen('support')} onClose={closeModal} />
-      <AppUpdateModal visible={isModalOpen('update')} onClose={closeModal} />
-      <SubscriptionModal visible={isModalOpen('subscription')} onClose={closeModal} />
+      {isModalOpen('support') && <SupportContactModal visible onClose={closeModal} />}
+      {isModalOpen('update') && <AppUpdateModal visible onClose={closeModal} />}
+      {isModalOpen('subscription') && <SubscriptionModal visible onClose={closeModal} />}
 
-      <NotificationModal
-        visible={isModalOpen('notifications')}
-        onClose={closeModal}
-        onNavigateToTab={(tab, courseId) => {
-          if (tab) onNavigateTab(tab);
-          if (courseId) onNavigateToCourse(courseId);
-        }}
-      />
+      {isModalOpen('notifications') && (
+        <NotificationModal
+          visible
+          onClose={closeModal}
+          onNavigateToTab={(tab, courseId) => {
+            if (tab) onNavigateTab(tab);
+            if (courseId) onNavigateToCourse(courseId);
+          }}
+        />
+      )}
 
-      <SkillAssessmentModal
-        visible={isModalOpen('assessment')}
-        onClose={closeModal}
-        onNavigateToCourse={onNavigateToCourse}
-      />
+      {isModalOpen('assessment') && (
+        <SkillAssessmentModal
+          visible
+          onClose={closeModal}
+          onNavigateToCourse={onNavigateToCourse}
+        />
+      )}
 
-      <CorporateInquiryModal visible={isModalOpen('corporate')} onClose={closeModal} />
+      {isModalOpen('corporate') && <CorporateInquiryModal visible onClose={closeModal} />}
 
-      <AuthModal
-        visible={isAuthModalVisible || (!isAuthenticated && !isAuthLoading && !isSplashVisible)}
-        initialMode={sessionExpiredNotice ? 'login' : authInitialMode}
-        initialInfoMessage={
-          sessionExpiredNotice
-            ? isBangla
-              ? 'আপনার সেশনের মেয়াদ শেষ হয়েছে। অনুগ্রহ করে আবার সাইন ইন করুন।'
-              : 'Your session has expired. Please sign in again.'
-            : null
-        }
-        dismissible={isAuthenticated}
-        onClose={() => {
-          clearSessionExpiredNotice();
-          setAuthModalVisible(false);
-        }}
-      />
+      {isAuthOpen && (
+        <AuthModal
+          visible
+          initialMode={sessionExpiredNotice ? 'login' : authInitialMode}
+          initialInfoMessage={
+            sessionExpiredNotice
+              ? isBangla
+                ? 'আপনার সেশনের মেয়াদ শেষ হয়েছে। অনুগ্রহ করে আবার সাইন ইন করুন।'
+                : 'Your session has expired. Please sign in again.'
+              : null
+          }
+          dismissible={isAuthenticated}
+          onClose={() => {
+            clearSessionExpiredNotice();
+            setAuthModalVisible(false);
+          }}
+        />
+      )}
 
-      <YouTubePlayerModal
-        visible={playerMode === 'modal' && activeVideo !== null}
-        video={activeVideo}
-        onClose={closePlayer}
-        onMinimize={minimizePlayer}
-        onNavigateToCourse={onNavigateToCourse}
-        onSelectVideo={(v) => playVideo(v, 'modal')}
-      />
+      {playerMode === 'modal' && activeVideo !== null && (
+        <YouTubePlayerModal
+          visible
+          video={activeVideo}
+          onClose={closePlayer}
+          onMinimize={minimizePlayer}
+          onNavigateToCourse={onNavigateToCourse}
+          onSelectVideo={(v) => playVideo(v, 'modal')}
+        />
+      )}
 
-      <UniversalSearchModal
-        visible={isModalOpen('search')}
-        onClose={closeModal}
-        onSelectCourse={(courseId) => {
-          closeModal();
-          onNavigateToCourse(courseId);
-        }}
-        onSelectYouTubeVideo={(video) => {
-          closeModal();
-          playVideo(video, 'modal');
-        }}
-        onSelectWorkshop={() => {
-          closeModal();
-          onNavigateTab('Workshops');
-        }}
-      />
+      {isModalOpen('search') && (
+        <UniversalSearchModal
+          visible
+          onClose={closeModal}
+          onSelectCourse={(courseId) => {
+            closeModal();
+            onNavigateToCourse(courseId);
+          }}
+          onSelectYouTubeVideo={(video) => {
+            closeModal();
+            playVideo(video, 'modal');
+          }}
+          onSelectWorkshop={() => {
+            closeModal();
+            onNavigateTab('Workshops');
+          }}
+        />
+      )}
 
       {(isSplashVisible || isAuthLoading) && (
         <BrandSplashScreen

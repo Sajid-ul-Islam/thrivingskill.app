@@ -74,185 +74,183 @@ const FALLBACK_INSIGHTS: WpPost[] = [
 const CARD_WIDTH = 270;
 const CARD_GAP = 14;
 
-export const HomeBlogInsightsFeed: React.FC<HomeBlogInsightsFeedProps> = ({
-  posts,
-  onSelectPost,
-  onViewAllPosts,
-}) => {
-  const { colors, isDark } = useTheme();
-  const { isBangla } = useLanguage();
+export const HomeBlogInsightsFeed: React.FC<HomeBlogInsightsFeedProps> = React.memo(
+  function HomeBlogInsightsFeed({ posts, onSelectPost, onViewAllPosts }) {
+    const { colors, isDark } = useTheme();
+    const { isBangla } = useLanguage();
 
-  const displayPosts = posts && posts.length > 0 ? posts : FALLBACK_INSIGHTS;
+    const displayPosts = posts && posts.length > 0 ? posts : FALLBACK_INSIGHTS;
 
-  return (
-    <View style={styles.container}>
-      {/* Section Header */}
-      <View style={styles.headerRow}>
-        <View style={styles.titleWrap}>
-          <View style={styles.badgeRow}>
-            <View
-              style={[
-                styles.badgePill,
-                { backgroundColor: isDark ? 'rgba(59, 130, 246, 0.2)' : '#EFF6FF' },
-              ]}
-            >
-              <Ionicons name="newspaper-outline" size={11} color="#3B82F6" />
-              <Text style={[styles.badgeText, { color: '#2563EB' }]}>
-                {isBangla ? 'ইনসাইটস ও অ্যানালাইসিস' : 'EDITORIAL & INSIGHTS'}
-              </Text>
+    return (
+      <View style={styles.container}>
+        {/* Section Header */}
+        <View style={styles.headerRow}>
+          <View style={styles.titleWrap}>
+            <View style={styles.badgeRow}>
+              <View
+                style={[
+                  styles.badgePill,
+                  { backgroundColor: isDark ? 'rgba(59, 130, 246, 0.2)' : '#EFF6FF' },
+                ]}
+              >
+                <Ionicons name="newspaper-outline" size={11} color="#3B82F6" />
+                <Text style={[styles.badgeText, { color: '#2563EB' }]}>
+                  {isBangla ? 'ইনসাইটস ও অ্যানালাইসিস' : 'EDITORIAL & INSIGHTS'}
+                </Text>
+              </View>
             </View>
+            <Text style={[typography.h3, { color: colors.text }]}>
+              {isBangla ? 'থ্রাইভিং ইনসাইটস ও নলেজ হাব' : 'Thriving Insights & Thought Leadership'}
+            </Text>
+            <Text style={[typography.bodySmall, { color: colors.textMuted }]}>
+              {isBangla
+                ? '৪আইআর, এআই রূপান্তর ও কর্মদক্ষতা বৃদ্ধির আধুনিক আর্টিকেল'
+                : 'Actionable frameworks, 4IR research & corporate growth models'}
+            </Text>
           </View>
-          <Text style={[typography.h3, { color: colors.text }]}>
-            {isBangla ? 'থ্রাইভিং ইনসাইটস ও নলেজ হাব' : 'Thriving Insights & Thought Leadership'}
-          </Text>
-          <Text style={[typography.bodySmall, { color: colors.textMuted }]}>
-            {isBangla
-              ? '৪আইআর, এআই রূপান্তর ও কর্মদক্ষতা বৃদ্ধির আধুনিক আর্টিকেল'
-              : 'Actionable frameworks, 4IR research & corporate growth models'}
-          </Text>
+
+          <SpringPressable
+            onPress={() => {
+              triggerHaptic('light');
+              onViewAllPosts();
+            }}
+            style={styles.viewAllBtn}
+            hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+            accessibilityRole="button"
+            accessibilityLabel={isBangla ? 'সব আর্টিকেল দেখুন' : 'View all articles'}
+          >
+            <Text style={[typography.caption, { color: colors.primary }]}>
+              {isBangla ? 'সব দেখুন →' : 'See all →'}
+            </Text>
+          </SpringPressable>
         </View>
 
-        <SpringPressable
-          onPress={() => {
-            triggerHaptic('light');
-            onViewAllPosts();
-          }}
-          style={styles.viewAllBtn}
-          hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-          accessibilityRole="button"
-          accessibilityLabel={isBangla ? 'সব আর্টিকেল দেখুন' : 'View all articles'}
-        >
-          <Text style={[typography.caption, { color: colors.primary }]}>
-            {isBangla ? 'সব দেখুন →' : 'See all →'}
-          </Text>
-        </SpringPressable>
-      </View>
-
-      {/* Snap Carousel */}
-      <FlatList
-        data={displayPosts.slice(0, 6)}
-        keyExtractor={(item) => String(item.id)}
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        contentContainerStyle={styles.listContent}
-        snapToInterval={CARD_WIDTH + CARD_GAP}
-        decelerationRate="fast"
-        renderItem={({ item }) => {
-          const cleanTitle = cleanHtml(item.title);
-          const cleanExcerpt = cleanHtml(item.excerpt);
-          const categoryName =
-            item.categories && item.categories.length > 0 ? item.categories[0] : 'Insight';
-          let formattedDate = 'Recent';
-          if (item.date) {
-            try {
-              const parsedD = new Date(item.date);
-              if (!isNaN(parsedD.getTime())) {
-                formattedDate = parsedD.toLocaleDateString('en-US', {
-                  month: 'short',
-                  day: 'numeric',
-                  year: 'numeric',
-                });
+        {/* Snap Carousel */}
+        <FlatList
+          data={displayPosts.slice(0, 6)}
+          keyExtractor={(item) => String(item.id)}
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.listContent}
+          snapToInterval={CARD_WIDTH + CARD_GAP}
+          decelerationRate="fast"
+          renderItem={({ item }) => {
+            const cleanTitle = cleanHtml(item.title);
+            const cleanExcerpt = cleanHtml(item.excerpt);
+            const categoryName =
+              item.categories && item.categories.length > 0 ? item.categories[0] : 'Insight';
+            let formattedDate = 'Recent';
+            if (item.date) {
+              try {
+                const parsedD = new Date(item.date);
+                if (!isNaN(parsedD.getTime())) {
+                  formattedDate = parsedD.toLocaleDateString('en-US', {
+                    month: 'short',
+                    day: 'numeric',
+                    year: 'numeric',
+                  });
+                }
+              } catch {
+                formattedDate = 'Recent';
               }
-            } catch {
-              formattedDate = 'Recent';
             }
-          }
 
-          return (
-            <SpringPressable
-              style={[
-                styles.card,
-                {
-                  backgroundColor: isDark ? colors.surfaceCard : '#FFFFFF',
-                  borderColor: colors.border,
-                },
-              ]}
-              activeScale={0.96}
-              haptic="selection"
-              onPress={() => {
-                triggerHaptic('light');
-                onSelectPost(item);
-              }}
-              accessibilityRole="button"
-              accessibilityLabel={`${cleanTitle}, Written by ${item.authorName}`}
-            >
-              {/* Thumbnail */}
-              <View style={styles.thumbnailContainer}>
-                <Image
-                  source={getSafeImageSource(
-                    item.featuredImageUrl ||
-                      'https://images.unsplash.com/photo-1516321318423-f06f85e504b3?w=800&auto=format&fit=crop&q=80'
-                  )}
-                  style={styles.thumbnailImage}
-                  resizeMode="cover"
-                  {...(Platform.OS === 'web' ? { referrerPolicy: 'no-referrer' } : {})}
-                />
-                <View style={[styles.categoryTag, { backgroundColor: 'rgba(16, 47, 83, 0.9)' }]}>
-                  <Text style={styles.categoryTagText}>{categoryName}</Text>
-                </View>
-              </View>
-
-              {/* Body */}
-              <View style={styles.bodyWrap}>
-                <View style={styles.metaRow}>
-                  <Text style={[styles.dateText, { color: colors.textMuted }]}>
-                    {formattedDate}
-                  </Text>
-                  <Text style={[styles.dotText, { color: colors.textMuted }]}>•</Text>
-                  <View style={styles.readTimeWrap}>
-                    <Ionicons name="time-outline" size={10} color={colors.textMuted} />
-                    <Text style={[styles.readTimeText, { color: colors.textMuted }]}>
-                      {isBangla ? '৪ মিনিট পাঠ' : '4 min read'}
-                    </Text>
+            return (
+              <SpringPressable
+                style={[
+                  styles.card,
+                  {
+                    backgroundColor: isDark ? colors.surfaceCard : '#FFFFFF',
+                    borderColor: colors.border,
+                  },
+                ]}
+                activeScale={0.96}
+                haptic="selection"
+                onPress={() => {
+                  triggerHaptic('light');
+                  onSelectPost(item);
+                }}
+                accessibilityRole="button"
+                accessibilityLabel={`${cleanTitle}, Written by ${item.authorName}`}
+              >
+                {/* Thumbnail */}
+                <View style={styles.thumbnailContainer}>
+                  <Image
+                    source={getSafeImageSource(
+                      item.featuredImageUrl ||
+                        'https://images.unsplash.com/photo-1516321318423-f06f85e504b3?w=800&auto=format&fit=crop&q=80'
+                    )}
+                    style={styles.thumbnailImage}
+                    resizeMode="cover"
+                    {...(Platform.OS === 'web' ? { referrerPolicy: 'no-referrer' } : {})}
+                  />
+                  <View style={[styles.categoryTag, { backgroundColor: 'rgba(16, 47, 83, 0.9)' }]}>
+                    <Text style={styles.categoryTagText}>{categoryName}</Text>
                   </View>
                 </View>
 
-                <Text
-                  style={[typography.bodyMedium, styles.postTitle, { color: colors.text }]}
-                  numberOfLines={2}
-                >
-                  {cleanTitle}
-                </Text>
-
-                <Text
-                  style={[typography.bodySmall, styles.postExcerpt, { color: colors.textMuted }]}
-                  numberOfLines={2}
-                >
-                  {cleanExcerpt}
-                </Text>
-
-                <View style={styles.footerRow}>
-                  <View style={styles.authorRow}>
-                    <View
-                      style={[
-                        styles.authorAvatarCircle,
-                        { backgroundColor: isDark ? 'rgba(16, 47, 83, 0.4)' : '#E8EEF5' },
-                      ]}
-                    >
-                      <Text style={[styles.authorInitials, { color: colors.primary }]}>
-                        {(item.authorName || 'TS').charAt(0).toUpperCase()}
+                {/* Body */}
+                <View style={styles.bodyWrap}>
+                  <View style={styles.metaRow}>
+                    <Text style={[styles.dateText, { color: colors.textMuted }]}>
+                      {formattedDate}
+                    </Text>
+                    <Text style={[styles.dotText, { color: colors.textMuted }]}>•</Text>
+                    <View style={styles.readTimeWrap}>
+                      <Ionicons name="time-outline" size={10} color={colors.textMuted} />
+                      <Text style={[styles.readTimeText, { color: colors.textMuted }]}>
+                        {isBangla ? '৪ মিনিট পাঠ' : '4 min read'}
                       </Text>
                     </View>
-                    <Text style={[styles.authorName, { color: colors.text }]} numberOfLines={1}>
-                      {item.authorName || 'TSL Editorial'}
-                    </Text>
                   </View>
 
-                  <View style={[styles.readPill, { backgroundColor: colors.primary }]}>
-                    <Text style={[styles.readPillText, { color: colors.onPrimary }]}>
-                      {isBangla ? 'পড়ুন' : 'Read'}
-                    </Text>
-                    <Ionicons name="arrow-forward" size={10} color={colors.onPrimary} />
+                  <Text
+                    style={[typography.bodyMedium, styles.postTitle, { color: colors.text }]}
+                    numberOfLines={2}
+                  >
+                    {cleanTitle}
+                  </Text>
+
+                  <Text
+                    style={[typography.bodySmall, styles.postExcerpt, { color: colors.textMuted }]}
+                    numberOfLines={2}
+                  >
+                    {cleanExcerpt}
+                  </Text>
+
+                  <View style={styles.footerRow}>
+                    <View style={styles.authorRow}>
+                      <View
+                        style={[
+                          styles.authorAvatarCircle,
+                          { backgroundColor: isDark ? 'rgba(16, 47, 83, 0.4)' : '#E8EEF5' },
+                        ]}
+                      >
+                        <Text style={[styles.authorInitials, { color: colors.primary }]}>
+                          {(item.authorName || 'TS').charAt(0).toUpperCase()}
+                        </Text>
+                      </View>
+                      <Text style={[styles.authorName, { color: colors.text }]} numberOfLines={1}>
+                        {item.authorName || 'TSL Editorial'}
+                      </Text>
+                    </View>
+
+                    <View style={[styles.readPill, { backgroundColor: colors.primary }]}>
+                      <Text style={[styles.readPillText, { color: colors.onPrimary }]}>
+                        {isBangla ? 'পড়ুন' : 'Read'}
+                      </Text>
+                      <Ionicons name="arrow-forward" size={10} color={colors.onPrimary} />
+                    </View>
                   </View>
                 </View>
-              </View>
-            </SpringPressable>
-          );
-        }}
-      />
-    </View>
-  );
-};
+              </SpringPressable>
+            );
+          }}
+        />
+      </View>
+    );
+  }
+);
 
 const styles = StyleSheet.create({
   container: {

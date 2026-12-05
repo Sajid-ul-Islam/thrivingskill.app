@@ -19,162 +19,160 @@ interface SpecialBundlesCarouselProps {
 const CARD_WIDTH = 250;
 const CARD_GAP = 14;
 
-export const SpecialBundlesCarousel: React.FC<SpecialBundlesCarouselProps> = ({
-  bundles,
-  onSelectBundle,
-  onViewAllBundles,
-}) => {
-  const { colors, isDark } = useTheme();
-  const { isBangla } = useLanguage();
-  const flatRef = useRef<FlatList<SpecialBundlePosterItem> | null>(null);
+export const SpecialBundlesCarousel: React.FC<SpecialBundlesCarouselProps> = React.memo(
+  function SpecialBundlesCarousel({ bundles, onSelectBundle, onViewAllBundles }) {
+    const { colors, isDark } = useTheme();
+    const { isBangla } = useLanguage();
+    const flatRef = useRef<FlatList<SpecialBundlePosterItem> | null>(null);
 
-  if (!bundles || bundles.length === 0) return null;
+    if (!bundles || bundles.length === 0) return null;
 
-  return (
-    <View style={styles.container}>
-      <View style={styles.headerRow}>
-        <View style={styles.titleWrap}>
-          <View style={styles.titleWithBadge}>
-            <Text style={[typography.h3, { color: colors.text }]}>
-              {isBangla ? 'স্পেশাল বান্ডেল কোর্স' : 'Special Career Bundles'}
-            </Text>
-            <View style={[styles.superDealBadge, { backgroundColor: '#E34234' }]}>
-              <Text style={styles.superDealText}>-40% OFF</Text>
+    return (
+      <View style={styles.container}>
+        <View style={styles.headerRow}>
+          <View style={styles.titleWrap}>
+            <View style={styles.titleWithBadge}>
+              <Text style={[typography.h3, { color: colors.text }]}>
+                {isBangla ? 'স্পেশাল বান্ডেল কোর্স' : 'Special Career Bundles'}
+              </Text>
+              <View style={[styles.superDealBadge, { backgroundColor: '#E34234' }]}>
+                <Text style={styles.superDealText}>-40% OFF</Text>
+              </View>
             </View>
-          </View>
-          <Text style={[typography.bodySmall, { color: colors.textMuted }]}>
-            {isBangla
-              ? 'ক্যারিয়ার গ্রোথের জন্য বিশেষভাবে সাজানো বান্ডেল কোর্সসমূহ'
-              : 'Multi-course career tracks curated with executive masterclasses'}
-          </Text>
-        </View>
-
-        {onViewAllBundles && (
-          <SpringPressable
-            onPress={() => {
-              triggerHaptic('light');
-              onViewAllBundles();
-            }}
-            style={styles.viewAllBtn}
-            hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-            accessibilityRole="button"
-            accessibilityLabel={isBangla ? 'সব বান্ডেল দেখুন' : 'View all bundles'}
-          >
-            <Text style={[typography.caption, { color: colors.primary }]}>
-              {isBangla ? 'সব দেখুন →' : 'See all →'}
+            <Text style={[typography.bodySmall, { color: colors.textMuted }]}>
+              {isBangla
+                ? 'ক্যারিয়ার গ্রোথের জন্য বিশেষভাবে সাজানো বান্ডেল কোর্সসমূহ'
+                : 'Multi-course career tracks curated with executive masterclasses'}
             </Text>
-          </SpringPressable>
-        )}
-      </View>
+          </View>
 
-      <FlatList
-        ref={flatRef}
-        data={bundles}
-        keyExtractor={(item) => item.id}
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        contentContainerStyle={styles.listContent}
-        snapToInterval={CARD_WIDTH + CARD_GAP}
-        decelerationRate="fast"
-        renderItem={({ item }) => {
-          const title = isBangla ? item.titleBn : item.title;
-
-          return (
+          {onViewAllBundles && (
             <SpringPressable
-              style={[
-                styles.card,
-                {
-                  backgroundColor: isDark ? colors.surfaceCard : '#FFFFFF',
-                  borderColor: colors.border,
-                },
-              ]}
-              activeScale={0.96}
-              haptic="selection"
               onPress={() => {
                 triggerHaptic('light');
-                onSelectBundle(item);
+                onViewAllBundles();
               }}
+              style={styles.viewAllBtn}
+              hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
               accessibilityRole="button"
-              accessibilityLabel={`${title}, Price ${item.currency}${item.price}`}
+              accessibilityLabel={isBangla ? 'সব বান্ডেল দেখুন' : 'View all bundles'}
             >
-              {/* Poster Image */}
-              <View style={styles.posterContainer}>
-                <Image
-                  source={getSafeImageSource(item.posterUrl)}
-                  style={styles.posterImage}
-                  resizeMode="cover"
-                  {...(Platform.OS === 'web' ? { referrerPolicy: 'no-referrer' } : {})}
-                />
-                {/* Discount Badge */}
-                <View style={styles.discountBadge}>
-                  <Text style={styles.discountBadgeText}>-{item.discountPercent}%</Text>
-                </View>
-                {/* Course Count Tag */}
-                <View style={styles.courseCountTag}>
-                  <Ionicons name="layers-outline" size={12} color="#FFFFFF" />
-                  <Text style={styles.courseCountText}>
-                    {item.coursesCount} {isBangla ? 'কোর্স অন্তর্ভুক্ত' : 'Courses Track'}
-                  </Text>
-                </View>
-              </View>
-
-              {/* Details Content */}
-              <View style={styles.contentWrap}>
-                {(item.rating > 0 || item.enrolledCount > 0) && (
-                  <View style={styles.ratingRow}>
-                    {item.rating > 0 && (
-                      <View style={styles.starsContainer}>
-                        <Ionicons name="star" size={13} color={colors.starColor} />
-                        <Text style={[styles.ratingNumber, { color: colors.text }]}>
-                          {item.rating.toFixed(1)}
-                        </Text>
-                      </View>
-                    )}
-                    {item.enrolledCount > 0 && (
-                      <Text style={[styles.enrolledText, { color: colors.textMuted }]}>
-                        {item.rating > 0 ? '• ' : ''}
-                        {item.enrolledCount}+ {isBangla ? 'শিক্ষার্থী' : 'Learners'}
-                      </Text>
-                    )}
-                  </View>
-                )}
-
-                <Text
-                  style={[typography.bodyMedium, styles.bundleTitle, { color: colors.text }]}
-                  numberOfLines={2}
-                >
-                  {title}
-                </Text>
-
-                <View style={styles.pricingRow}>
-                  <View style={styles.priceColumn}>
-                    <Text style={[styles.currentPrice, { color: colors.text }]}>
-                      {item.currency}
-                      {item.price.toLocaleString()}
-                    </Text>
-                    {item.regularPrice > item.price && (
-                      <Text style={[styles.regularPrice, { color: colors.textMuted }]}>
-                        {item.currency}
-                        {item.regularPrice.toLocaleString()}
-                      </Text>
-                    )}
-                  </View>
-
-                  <View style={[styles.ctaPill, { backgroundColor: colors.primary }]}>
-                    <Text style={[styles.ctaPillText, { color: colors.onPrimary }]}>
-                      {isBangla ? 'কোর্সসমূহ দেখুন' : 'Explore'}
-                    </Text>
-                    <Ionicons name="chevron-forward" size={12} color={colors.onPrimary} />
-                  </View>
-                </View>
-              </View>
+              <Text style={[typography.caption, { color: colors.primary }]}>
+                {isBangla ? 'সব দেখুন →' : 'See all →'}
+              </Text>
             </SpringPressable>
-          );
-        }}
-      />
-    </View>
-  );
-};
+          )}
+        </View>
+
+        <FlatList
+          ref={flatRef}
+          data={bundles}
+          keyExtractor={(item) => item.id}
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.listContent}
+          snapToInterval={CARD_WIDTH + CARD_GAP}
+          decelerationRate="fast"
+          renderItem={({ item }) => {
+            const title = isBangla ? item.titleBn : item.title;
+
+            return (
+              <SpringPressable
+                style={[
+                  styles.card,
+                  {
+                    backgroundColor: isDark ? colors.surfaceCard : '#FFFFFF',
+                    borderColor: colors.border,
+                  },
+                ]}
+                activeScale={0.96}
+                haptic="selection"
+                onPress={() => {
+                  triggerHaptic('light');
+                  onSelectBundle(item);
+                }}
+                accessibilityRole="button"
+                accessibilityLabel={`${title}, Price ${item.currency}${item.price}`}
+              >
+                {/* Poster Image */}
+                <View style={styles.posterContainer}>
+                  <Image
+                    source={getSafeImageSource(item.posterUrl)}
+                    style={styles.posterImage}
+                    resizeMode="cover"
+                    {...(Platform.OS === 'web' ? { referrerPolicy: 'no-referrer' } : {})}
+                  />
+                  {/* Discount Badge */}
+                  <View style={styles.discountBadge}>
+                    <Text style={styles.discountBadgeText}>-{item.discountPercent}%</Text>
+                  </View>
+                  {/* Course Count Tag */}
+                  <View style={styles.courseCountTag}>
+                    <Ionicons name="layers-outline" size={12} color="#FFFFFF" />
+                    <Text style={styles.courseCountText}>
+                      {item.coursesCount} {isBangla ? 'কোর্স অন্তর্ভুক্ত' : 'Courses Track'}
+                    </Text>
+                  </View>
+                </View>
+
+                {/* Details Content */}
+                <View style={styles.contentWrap}>
+                  {(item.rating > 0 || item.enrolledCount > 0) && (
+                    <View style={styles.ratingRow}>
+                      {item.rating > 0 && (
+                        <View style={styles.starsContainer}>
+                          <Ionicons name="star" size={13} color={colors.starColor} />
+                          <Text style={[styles.ratingNumber, { color: colors.text }]}>
+                            {item.rating.toFixed(1)}
+                          </Text>
+                        </View>
+                      )}
+                      {item.enrolledCount > 0 && (
+                        <Text style={[styles.enrolledText, { color: colors.textMuted }]}>
+                          {item.rating > 0 ? '• ' : ''}
+                          {item.enrolledCount}+ {isBangla ? 'শিক্ষার্থী' : 'Learners'}
+                        </Text>
+                      )}
+                    </View>
+                  )}
+
+                  <Text
+                    style={[typography.bodyMedium, styles.bundleTitle, { color: colors.text }]}
+                    numberOfLines={2}
+                  >
+                    {title}
+                  </Text>
+
+                  <View style={styles.pricingRow}>
+                    <View style={styles.priceColumn}>
+                      <Text style={[styles.currentPrice, { color: colors.text }]}>
+                        {item.currency}
+                        {item.price.toLocaleString()}
+                      </Text>
+                      {item.regularPrice > item.price && (
+                        <Text style={[styles.regularPrice, { color: colors.textMuted }]}>
+                          {item.currency}
+                          {item.regularPrice.toLocaleString()}
+                        </Text>
+                      )}
+                    </View>
+
+                    <View style={[styles.ctaPill, { backgroundColor: colors.primary }]}>
+                      <Text style={[styles.ctaPillText, { color: colors.onPrimary }]}>
+                        {isBangla ? 'কোর্সসমূহ দেখুন' : 'Explore'}
+                      </Text>
+                      <Ionicons name="chevron-forward" size={12} color={colors.onPrimary} />
+                    </View>
+                  </View>
+                </View>
+              </SpringPressable>
+            );
+          }}
+        />
+      </View>
+    );
+  }
+);
 
 const styles = StyleSheet.create({
   container: {

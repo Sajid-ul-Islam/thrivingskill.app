@@ -1,4 +1,12 @@
-import React, { createContext, useContext, useState, useEffect, useRef } from 'react';
+import React, {
+  createContext,
+  useContext,
+  useState,
+  useEffect,
+  useRef,
+  useCallback,
+  useMemo,
+} from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
   SubscriptionTier,
@@ -457,40 +465,157 @@ Would you like a step-by-step framework, a downloadable template, or a targeted 
     setCopilotMessages(INITIAL_COPILOT_MESSAGES);
   };
 
-  const unreadNotificationsCount = notifications.filter((n) => !n.isRead).length;
-
-  return (
-    <SaaSContext.Provider
-      value={{
-        subscriptionTier,
-        billingInterval,
-        activeWorkspace,
-        workspaces,
-        teamMembers,
-        notifications,
-        copilotMessages,
-        assessmentResult,
-        unreadNotificationsCount,
-        isSyncingSite,
-        setSubscriptionTier,
-        setBillingInterval,
-        switchWorkspace,
-        inviteTeamMember,
-        assignCourseToMember,
-        markNotificationRead,
-        markAllNotificationsRead,
-        removeNotification,
-        clearAllNotifications,
-        addNotification,
-        syncSiteNotifications,
-        sendCopilotMessage,
-        clearCopilotHistory,
-        saveAssessmentResult,
-      }}
-    >
-      {children}
-    </SaaSContext.Provider>
+  const unreadNotificationsCount = useMemo(
+    () => notifications.filter((n) => !n.isRead).length,
+    [notifications]
   );
+
+  const actionsRef = useRef({
+    setSubscriptionTier,
+    setBillingInterval,
+    switchWorkspace,
+    inviteTeamMember,
+    assignCourseToMember,
+    markNotificationRead,
+    markAllNotificationsRead,
+    removeNotification,
+    clearAllNotifications,
+    addNotification,
+    syncSiteNotifications,
+    sendCopilotMessage,
+    clearCopilotHistory,
+    saveAssessmentResult,
+  });
+  actionsRef.current = {
+    setSubscriptionTier,
+    setBillingInterval,
+    switchWorkspace,
+    inviteTeamMember,
+    assignCourseToMember,
+    markNotificationRead,
+    markAllNotificationsRead,
+    removeNotification,
+    clearAllNotifications,
+    addNotification,
+    syncSiteNotifications,
+    sendCopilotMessage,
+    clearCopilotHistory,
+    saveAssessmentResult,
+  };
+
+  const stableSetSubscriptionTier = useCallback<SaaSContextType['setSubscriptionTier']>(
+    (...args) => actionsRef.current.setSubscriptionTier(...args),
+    []
+  );
+  const stableSetBillingInterval = useCallback<SaaSContextType['setBillingInterval']>(
+    (...args) => actionsRef.current.setBillingInterval(...args),
+    []
+  );
+  const stableSwitchWorkspace = useCallback<SaaSContextType['switchWorkspace']>(
+    (...args) => actionsRef.current.switchWorkspace(...args),
+    []
+  );
+  const stableInviteTeamMember = useCallback<SaaSContextType['inviteTeamMember']>(
+    (...args) => actionsRef.current.inviteTeamMember(...args),
+    []
+  );
+  const stableAssignCourseToMember = useCallback<SaaSContextType['assignCourseToMember']>(
+    (...args) => actionsRef.current.assignCourseToMember(...args),
+    []
+  );
+  const stableMarkNotificationRead = useCallback<SaaSContextType['markNotificationRead']>(
+    (...args) => actionsRef.current.markNotificationRead(...args),
+    []
+  );
+  const stableMarkAllNotificationsRead = useCallback<SaaSContextType['markAllNotificationsRead']>(
+    () => actionsRef.current.markAllNotificationsRead(),
+    []
+  );
+  const stableRemoveNotification = useCallback<SaaSContextType['removeNotification']>(
+    (...args) => actionsRef.current.removeNotification(...args),
+    []
+  );
+  const stableClearAllNotifications = useCallback<SaaSContextType['clearAllNotifications']>(
+    () => actionsRef.current.clearAllNotifications(),
+    []
+  );
+  const stableAddNotification = useCallback<SaaSContextType['addNotification']>(
+    (...args) => actionsRef.current.addNotification(...args),
+    []
+  );
+  const stableSyncSiteNotifications = useCallback<SaaSContextType['syncSiteNotifications']>(
+    (...args) => actionsRef.current.syncSiteNotifications(...args),
+    []
+  );
+  const stableSendCopilotMessage = useCallback<SaaSContextType['sendCopilotMessage']>(
+    (...args) => actionsRef.current.sendCopilotMessage(...args),
+    []
+  );
+  const stableClearCopilotHistory = useCallback<SaaSContextType['clearCopilotHistory']>(
+    () => actionsRef.current.clearCopilotHistory(),
+    []
+  );
+  const stableSaveAssessmentResult = useCallback<SaaSContextType['saveAssessmentResult']>(
+    (...args) => actionsRef.current.saveAssessmentResult(...args),
+    []
+  );
+
+  const value = useMemo<SaaSContextType>(
+    () => ({
+      subscriptionTier,
+      billingInterval,
+      activeWorkspace,
+      workspaces,
+      teamMembers,
+      notifications,
+      copilotMessages,
+      assessmentResult,
+      unreadNotificationsCount,
+      isSyncingSite,
+      setSubscriptionTier: stableSetSubscriptionTier,
+      setBillingInterval: stableSetBillingInterval,
+      switchWorkspace: stableSwitchWorkspace,
+      inviteTeamMember: stableInviteTeamMember,
+      assignCourseToMember: stableAssignCourseToMember,
+      markNotificationRead: stableMarkNotificationRead,
+      markAllNotificationsRead: stableMarkAllNotificationsRead,
+      removeNotification: stableRemoveNotification,
+      clearAllNotifications: stableClearAllNotifications,
+      addNotification: stableAddNotification,
+      syncSiteNotifications: stableSyncSiteNotifications,
+      sendCopilotMessage: stableSendCopilotMessage,
+      clearCopilotHistory: stableClearCopilotHistory,
+      saveAssessmentResult: stableSaveAssessmentResult,
+    }),
+    [
+      subscriptionTier,
+      billingInterval,
+      activeWorkspace,
+      workspaces,
+      teamMembers,
+      notifications,
+      copilotMessages,
+      assessmentResult,
+      unreadNotificationsCount,
+      isSyncingSite,
+      stableSetSubscriptionTier,
+      stableSetBillingInterval,
+      stableSwitchWorkspace,
+      stableInviteTeamMember,
+      stableAssignCourseToMember,
+      stableMarkNotificationRead,
+      stableMarkAllNotificationsRead,
+      stableRemoveNotification,
+      stableClearAllNotifications,
+      stableAddNotification,
+      stableSyncSiteNotifications,
+      stableSendCopilotMessage,
+      stableClearCopilotHistory,
+      stableSaveAssessmentResult,
+    ]
+  );
+
+  return <SaaSContext.Provider value={value}>{children}</SaaSContext.Provider>;
 };
 
 export const useSaaS = () => useContext(SaaSContext);

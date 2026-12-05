@@ -56,12 +56,17 @@ jest.mock('../context/LanguageContext', () => ({
 
 jest.mock('../context/FeedbackContext', () => ({
   useFeedback: () => ({ showToast: jest.fn() }),
+  useFeedbackActions: () => ({ showToast: jest.fn() }),
 }));
 
 jest.mock('../context/LearningContext', () => ({
   useLearning: () => ({
     userProgress: {},
     isBookmarked: () => false,
+    toggleBookmark: jest.fn(),
+    getCourseProgressPercentage: () => 0,
+  }),
+  useLearningActions: () => ({
     toggleBookmark: jest.fn(),
     getCourseProgressPercentage: () => 0,
   }),

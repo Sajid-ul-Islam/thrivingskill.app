@@ -1,4 +1,12 @@
-import React, { createContext, useContext, useState, useEffect, useRef, useCallback } from 'react';
+import React, {
+  createContext,
+  useContext,
+  useState,
+  useEffect,
+  useRef,
+  useCallback,
+  useMemo,
+} from 'react';
 import { AppState } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { WpUser } from '../types';
@@ -596,36 +604,113 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setAuthModalVisible(false);
   };
 
-  return (
-    <AuthContext.Provider
-      value={{
-        user,
-        token,
-        isAuthenticated: !!user,
-        isAdmin,
-        isDevMode,
-        canBypassCourseLocks,
-        isLoading,
-        isGuest,
-        isAuthModalVisible,
-        setAuthModalVisible,
-        sessionExpiredNotice,
-        clearSessionExpiredNotice,
-        login,
-        register,
-        verifyRegistrationOtp,
-        confirmPasswordReset,
-        updateUserProfile,
-        refreshUserProfile,
-        isSyncingProfile,
-        logout,
-        deleteAccount,
-        continueAsGuest,
-      }}
-    >
-      {children}
-    </AuthContext.Provider>
+  const authActionsRef = useRef({
+    login,
+    register,
+    verifyRegistrationOtp,
+    confirmPasswordReset,
+    updateUserProfile,
+    refreshUserProfile,
+    logout,
+    deleteAccount,
+    continueAsGuest,
+  });
+  authActionsRef.current = {
+    login,
+    register,
+    verifyRegistrationOtp,
+    confirmPasswordReset,
+    updateUserProfile,
+    refreshUserProfile,
+    logout,
+    deleteAccount,
+    continueAsGuest,
+  };
+
+  const stableLogin = useCallback(
+    (username: string, password: string) => authActionsRef.current.login(username, password),
+    []
   );
+  const stableRegister = useCallback(
+    (email: string, username: string, password: string, name?: string, phone?: string) =>
+      authActionsRef.current.register(email, username, password, name, phone),
+    []
+  );
+  const stableVerifyRegistrationOtp = useCallback(
+    (email: string, code: string) => authActionsRef.current.verifyRegistrationOtp(email, code),
+    []
+  );
+  const stableConfirmPasswordReset = useCallback(
+    (loginParam: string, key: string, newPassword: string) =>
+      authActionsRef.current.confirmPasswordReset(loginParam, key, newPassword),
+    []
+  );
+  const stableUpdateUserProfile = useCallback(
+    (updates: Parameters<AuthContextType['updateUserProfile']>[0]) =>
+      authActionsRef.current.updateUserProfile(updates),
+    []
+  );
+  const stableRefreshUserProfile = useCallback(
+    () => authActionsRef.current.refreshUserProfile(),
+    []
+  );
+  const stableLogout = useCallback(() => authActionsRef.current.logout(), []);
+  const stableDeleteAccount = useCallback(
+    (password: string) => authActionsRef.current.deleteAccount(password),
+    []
+  );
+  const stableContinueAsGuest = useCallback(() => authActionsRef.current.continueAsGuest(), []);
+
+  const value = useMemo<AuthContextType>(
+    () => ({
+      user,
+      token,
+      isAuthenticated: !!user,
+      isAdmin,
+      isDevMode,
+      canBypassCourseLocks,
+      isLoading,
+      isGuest,
+      isAuthModalVisible,
+      setAuthModalVisible,
+      sessionExpiredNotice,
+      clearSessionExpiredNotice,
+      login: stableLogin,
+      register: stableRegister,
+      verifyRegistrationOtp: stableVerifyRegistrationOtp,
+      confirmPasswordReset: stableConfirmPasswordReset,
+      updateUserProfile: stableUpdateUserProfile,
+      refreshUserProfile: stableRefreshUserProfile,
+      isSyncingProfile,
+      logout: stableLogout,
+      deleteAccount: stableDeleteAccount,
+      continueAsGuest: stableContinueAsGuest,
+    }),
+    [
+      user,
+      token,
+      isAdmin,
+      canBypassCourseLocks,
+      isLoading,
+      isGuest,
+      isAuthModalVisible,
+      setAuthModalVisible,
+      sessionExpiredNotice,
+      clearSessionExpiredNotice,
+      stableLogin,
+      stableRegister,
+      stableVerifyRegistrationOtp,
+      stableConfirmPasswordReset,
+      stableUpdateUserProfile,
+      stableRefreshUserProfile,
+      isSyncingProfile,
+      stableLogout,
+      stableDeleteAccount,
+      stableContinueAsGuest,
+    ]
+  );
+
+  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 };
 
 export const useAuth = () => {

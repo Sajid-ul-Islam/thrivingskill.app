@@ -16,7 +16,10 @@ interface HomeFeatureGridProps {
   onSelectFeature: (feature: HomeFeatureCardItem) => void;
 }
 
-export const HomeFeatureGrid: React.FC<HomeFeatureGridProps> = ({ features, onSelectFeature }) => {
+export const HomeFeatureGrid: React.FC<HomeFeatureGridProps> = React.memo(function HomeFeatureGrid({
+  features,
+  onSelectFeature,
+}) {
   const { colors, isDark } = useTheme();
   const { isBangla } = useLanguage();
 
@@ -98,7 +101,7 @@ export const HomeFeatureGrid: React.FC<HomeFeatureGridProps> = ({ features, onSe
       </View>
     </View>
   );
-};
+});
 
 const styles = StyleSheet.create({
   container: {

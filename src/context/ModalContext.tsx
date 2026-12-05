@@ -11,28 +11,36 @@ export type AppModalType =
   | 'update'
   | 'support';
 
-interface ModalContextValue {
-  activeModal: AppModalType | null;
-  isModalOpen: (modal: AppModalType) => boolean;
+export interface ModalActionsValue {
   openModal: (modal: AppModalType) => void;
   closeModal: () => void;
-  isSplashVisible: boolean;
   setIsSplashVisible: React.Dispatch<React.SetStateAction<boolean>>;
-  authInitialMode: AuthMode;
   setAuthInitialMode: React.Dispatch<React.SetStateAction<AuthMode>>;
 }
 
-const defaultModalContext: ModalContextValue = {
-  activeModal: null,
-  isModalOpen: () => false,
+interface ModalContextValue extends ModalActionsValue {
+  activeModal: AppModalType | null;
+  isModalOpen: (modal: AppModalType) => boolean;
+  isSplashVisible: boolean;
+  authInitialMode: AuthMode;
+}
+
+const defaultModalActions: ModalActionsValue = {
   openModal: () => {},
   closeModal: () => {},
-  isSplashVisible: false,
   setIsSplashVisible: () => {},
-  authInitialMode: 'login',
   setAuthInitialMode: () => {},
 };
 
+const defaultModalContext: ModalContextValue = {
+  ...defaultModalActions,
+  activeModal: null,
+  isModalOpen: () => false,
+  isSplashVisible: false,
+  authInitialMode: 'login',
+};
+
+const ModalActionsContext = createContext<ModalActionsValue>(defaultModalActions);
 const ModalContext = createContext<ModalContextValue>(defaultModalContext);
 
 export const ModalProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
@@ -50,23 +58,38 @@ export const ModalProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
   const isModalOpen = useCallback((modal: AppModalType) => activeModal === modal, [activeModal]);
 
+  const actionsValue = useMemo<ModalActionsValue>(
+    () => ({
+      openModal,
+      closeModal,
+      setIsSplashVisible,
+      setAuthInitialMode,
+    }),
+    [openModal, closeModal]
+  );
+
   const value = useMemo<ModalContextValue>(
     () => ({
       activeModal,
       isModalOpen,
-      openModal,
-      closeModal,
       isSplashVisible,
-      setIsSplashVisible,
       authInitialMode,
-      setAuthInitialMode,
+      ...actionsValue,
     }),
-    [activeModal, isModalOpen, openModal, closeModal, isSplashVisible, authInitialMode]
+    [activeModal, isModalOpen, isSplashVisible, authInitialMode, actionsValue]
   );
 
-  return <ModalContext.Provider value={value}>{children}</ModalContext.Provider>;
+  return (
+    <ModalActionsContext.Provider value={actionsValue}>
+      <ModalContext.Provider value={value}>{children}</ModalContext.Provider>
+    </ModalActionsContext.Provider>
+  );
 };
 
 export function useModal(): ModalContextValue {
   return useContext(ModalContext);
+}
+
+export function useModalActions(): ModalActionsValue {
+  return useContext(ModalActionsContext);
 }

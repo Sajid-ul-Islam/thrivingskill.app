@@ -1,4 +1,12 @@
-import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
+import React, {
+  createContext,
+  useContext,
+  useState,
+  useEffect,
+  useCallback,
+  useMemo,
+  useRef,
+} from 'react';
 import { Course, UserProgress, Certificate, Note, CategoryId, Review } from '../types';
 import { useAuth } from './AuthContext';
 import { useNetwork } from './NetworkContext';
@@ -16,6 +24,35 @@ import {
   persistUserLearningKey,
 } from './learning/learningStorage';
 import { useCatalogAndBrandingSync } from './learning/useCatalogAndBrandingSync';
+
+export interface LearningActionsContextType {
+  toggleBookmark: (courseId: string) => void;
+  setSelectedCategory: (category: CategoryId) => void;
+  setSearchQuery: (query: string) => void;
+  recordCategoryInteraction: (categoryId: string) => void;
+  recordSearchKeyword: (keyword: string) => void;
+  enrollInCourse: (courseId: string) => void;
+  markLessonCompleted: (courseId: string, lessonId: string) => void;
+  recordWatchPosition: (courseId: string, lessonId: string, seconds: number) => void;
+  refreshCourses: () => Promise<void>;
+  refreshBranding: (force?: boolean) => Promise<void>;
+}
+
+const noop = () => {};
+const asyncNoop = async () => {};
+
+const LearningActionsContext = createContext<LearningActionsContextType>({
+  toggleBookmark: noop,
+  setSelectedCategory: noop,
+  setSearchQuery: noop,
+  recordCategoryInteraction: noop,
+  recordSearchKeyword: noop,
+  enrollInCourse: noop,
+  markLessonCompleted: noop,
+  recordWatchPosition: noop,
+  refreshCourses: asyncNoop,
+  refreshBranding: asyncNoop,
+});
 
 const LearningContext = createContext<LearningContextType>({} as LearningContextType);
 
@@ -472,85 +509,127 @@ export const LearningProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       .catch(() => {});
   };
 
-  const toggleBookmark = (courseId: string) => {
-    const next = bookmarks.includes(courseId)
-      ? bookmarks.filter((id) => id !== courseId)
-      : [...bookmarks, courseId];
-    setBookmarks(next);
-    persistUserLearningKey(LEARNING_STORAGE_KEYS.BOOKMARKS, userScope, next);
-  };
+  const coursesById = useMemo(() => {
+    const map = new Map<string, Course>();
+    for (let i = 0; i < catalog.courses.length; i++) {
+      map.set(catalog.courses[i].id, catalog.courses[i]);
+    }
+    return map;
+  }, [catalog.courses]);
 
-  const isBookmarked = (courseId: string) => bookmarks.includes(courseId);
+  const bookmarkSet = useMemo(() => new Set(bookmarks), [bookmarks]);
+  const rsvpSet = useMemo(() => new Set(rsvpWorkshops), [rsvpWorkshops]);
+  const reviewedSet = useMemo(() => new Set(reviewedCourseIds), [reviewedCourseIds]);
 
-  const addNote = (courseId: string, lessonId: string, text: string, timestamp?: string) => {
-    const newNote: Note = {
-      id: `note-${Date.now()}`,
-      courseId,
-      lessonId,
-      timestamp: timestamp || '00:00',
-      text,
-      createdAt: new Date().toISOString().split('T')[0],
-    };
-    const updated = [newNote, ...notes];
-    setNotes(updated);
-    persistUserLearningKey(LEARNING_STORAGE_KEYS.NOTES, userScope, updated);
-  };
+  const toggleBookmark = useCallback(
+    (courseId: string) => {
+      setBookmarks((prev) => {
+        const next = prev.includes(courseId)
+          ? prev.filter((id) => id !== courseId)
+          : [...prev, courseId];
+        persistUserLearningKey(LEARNING_STORAGE_KEYS.BOOKMARKS, userScope, next);
+        return next;
+      });
+    },
+    [userScope]
+  );
 
-  const addCourseReview = (courseId: string, reviewData: Omit<Review, 'id' | 'date'>) => {
-    const newReview: Review = {
-      ...reviewData,
-      id: `rev-${Date.now()}`,
-      date: new Date().toLocaleDateString('en-US', {
-        month: 'short',
-        day: 'numeric',
-        year: 'numeric',
-      }),
-    };
-    catalog.setCourses((prevCourses) =>
-      prevCourses.map((c) => {
-        if (c.id !== courseId) return c;
-        const updatedReviews = [newReview, ...(c.reviews || [])];
-        const newAvgRating =
-          updatedReviews.reduce((sum, r) => sum + r.rating, 0) / updatedReviews.length;
-        return {
-          ...c,
-          reviews: updatedReviews,
-          reviewsCount: updatedReviews.length,
-          rating: Number(newAvgRating.toFixed(1)),
-        };
-      })
-    );
-  };
+  const isBookmarked = useCallback((courseId: string) => bookmarkSet.has(courseId), [bookmarkSet]);
 
-  const deleteNote = (noteId: string) => {
-    const updated = notes.filter((n) => n.id !== noteId);
-    setNotes(updated);
-    persistUserLearningKey(LEARNING_STORAGE_KEYS.NOTES, userScope, updated);
-  };
+  const addNote = useCallback(
+    (courseId: string, lessonId: string, text: string, timestamp?: string) => {
+      const newNote: Note = {
+        id: `note-${Date.now()}`,
+        courseId,
+        lessonId,
+        timestamp: timestamp || '00:00',
+        text,
+        createdAt: new Date().toISOString().split('T')[0],
+      };
+      setNotes((prev) => {
+        const updated = [newNote, ...prev];
+        persistUserLearningKey(LEARNING_STORAGE_KEYS.NOTES, userScope, updated);
+        return updated;
+      });
+    },
+    [userScope]
+  );
 
-  const restoreNote = (note: Note) => {
-    if (notes.some((n) => n.id === note.id)) return;
-    const updated = [note, ...notes];
-    setNotes(updated);
-    persistUserLearningKey(LEARNING_STORAGE_KEYS.NOTES, userScope, updated);
-  };
+  const addCourseReview = useCallback(
+    (courseId: string, reviewData: Omit<Review, 'id' | 'date'>) => {
+      const newReview: Review = {
+        ...reviewData,
+        id: `rev-${Date.now()}`,
+        date: new Date().toLocaleDateString('en-US', {
+          month: 'short',
+          day: 'numeric',
+          year: 'numeric',
+        }),
+      };
+      const { setCourses } = catalog;
+      setCourses((prevCourses) =>
+        prevCourses.map((c) => {
+          if (c.id !== courseId) return c;
+          const updatedReviews = [newReview, ...(c.reviews || [])];
+          const newAvgRating =
+            updatedReviews.reduce((sum, r) => sum + r.rating, 0) / updatedReviews.length;
+          return {
+            ...c,
+            reviews: updatedReviews,
+            reviewsCount: updatedReviews.length,
+            rating: Number(newAvgRating.toFixed(1)),
+          };
+        })
+      );
+    },
+    [catalog]
+  );
 
-  const getNotesForLesson = (courseId: string, lessonId: string) =>
-    notes.filter((n) => n.courseId === courseId && n.lessonId === lessonId);
+  const deleteNote = useCallback(
+    (noteId: string) => {
+      setNotes((prev) => {
+        const updated = prev.filter((n) => n.id !== noteId);
+        persistUserLearningKey(LEARNING_STORAGE_KEYS.NOTES, userScope, updated);
+        return updated;
+      });
+    },
+    [userScope]
+  );
 
-  const getCourseProgressPercentage = (courseId: string): number => {
-    const course = catalog.courses.find((c) => c.id === courseId);
-    if (!course) return 0;
-    const progress = userProgress[courseId];
-    if (!progress) return 0;
-    if (progress.isCompleted) return 100;
+  const restoreNote = useCallback(
+    (note: Note) => {
+      setNotes((prev) => {
+        if (prev.some((n) => n.id === note.id)) return prev;
+        const updated = [note, ...prev];
+        persistUserLearningKey(LEARNING_STORAGE_KEYS.NOTES, userScope, updated);
+        return updated;
+      });
+    },
+    [userScope]
+  );
 
-    const moduleLessons =
-      course.modules?.reduce((acc, m) => acc + (m.lessons?.length || 0), 0) || 0;
-    const totalLessons = moduleLessons > 0 ? moduleLessons : course.lecturesCount || 0;
-    if (totalLessons === 0) return 0;
-    return Math.min(100, Math.round((progress.completedLessonIds.length / totalLessons) * 100));
-  };
+  const getNotesForLesson = useCallback(
+    (courseId: string, lessonId: string) =>
+      notes.filter((n) => n.courseId === courseId && n.lessonId === lessonId),
+    [notes]
+  );
+
+  const getCourseProgressPercentage = useCallback(
+    (courseId: string): number => {
+      const course = coursesById.get(courseId);
+      if (!course) return 0;
+      const progress = userProgress[courseId];
+      if (!progress) return 0;
+      if (progress.isCompleted) return 100;
+
+      const moduleLessons =
+        course.modules?.reduce((acc, m) => acc + (m.lessons?.length || 0), 0) || 0;
+      const totalLessons = moduleLessons > 0 ? moduleLessons : course.lecturesCount || 0;
+      if (totalLessons === 0) return 0;
+      return Math.min(100, Math.round((progress.completedLessonIds.length / totalLessons) * 100));
+    },
+    [coursesById, userProgress]
+  );
 
   const recordWatchPosition = useCallback(
     (courseId: string, lessonId: string, seconds: number) => {
@@ -622,57 +701,80 @@ export const LearningProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     [userProgress]
   );
 
-  const rsvpForWorkshop = (workshopId: string) => {
-    if (rsvpWorkshops.includes(workshopId)) return;
-    const updated = [...rsvpWorkshops, workshopId];
-    setRsvpWorkshops(updated);
-    persistUserLearningKey(LEARNING_STORAGE_KEYS.WORKSHOPS, userScope, updated);
-  };
+  const rsvpForWorkshop = useCallback(
+    (workshopId: string) => {
+      setRsvpWorkshops((prev) => {
+        if (prev.includes(workshopId)) return prev;
+        const updated = [...prev, workshopId];
+        persistUserLearningKey(LEARNING_STORAGE_KEYS.WORKSHOPS, userScope, updated);
+        return updated;
+      });
+    },
+    [userScope]
+  );
 
-  const toggleWorkshopRsvp = (workshopId: string): boolean => {
-    const exists = rsvpWorkshops.includes(workshopId);
-    const updated = exists
-      ? rsvpWorkshops.filter((id) => id !== workshopId)
-      : [...rsvpWorkshops, workshopId];
-    setRsvpWorkshops(updated);
-    persistUserLearningKey(LEARNING_STORAGE_KEYS.WORKSHOPS, userScope, updated);
-    return !exists;
-  };
+  const toggleWorkshopRsvp = useCallback(
+    (workshopId: string): boolean => {
+      const exists = rsvpSet.has(workshopId);
+      setRsvpWorkshops((prev) => {
+        const updated = prev.includes(workshopId)
+          ? prev.filter((id) => id !== workshopId)
+          : [...prev, workshopId];
+        persistUserLearningKey(LEARNING_STORAGE_KEYS.WORKSHOPS, userScope, updated);
+        return updated;
+      });
+      return !exists;
+    },
+    [rsvpSet, userScope]
+  );
 
-  const isRsvpd = (workshopId: string) => rsvpWorkshops.includes(workshopId);
-  const getCourseById = (courseId: string) => catalog.courses.find((c) => c.id === courseId);
-  const getWorkshopById = (workshopId: string) =>
-    catalog.workshops.find((w) => w.id === workshopId);
+  const isRsvpd = useCallback((workshopId: string) => rsvpSet.has(workshopId), [rsvpSet]);
+  const getCourseById = useCallback((courseId: string) => coursesById.get(courseId), [coursesById]);
+  const getWorkshopById = useCallback(
+    (workshopId: string) => catalog.workshops.find((w) => w.id === workshopId),
+    [catalog.workshops]
+  );
 
-  const recordCategoryInteraction = (categoryId: string) => {
-    if (!categoryId || categoryId === 'all') return;
-    setCategoryAffinities((prev) => {
-      const updated = { ...prev, [categoryId]: (prev[categoryId] || 0) + 1 };
-      persistUserLearningKey(LEARNING_STORAGE_KEYS.AFFINITIES, userScope, updated);
-      return updated;
-    });
-  };
+  const recordCategoryInteraction = useCallback(
+    (categoryId: string) => {
+      if (!categoryId || categoryId === 'all') return;
+      setCategoryAffinities((prev) => {
+        const updated = { ...prev, [categoryId]: (prev[categoryId] || 0) + 1 };
+        persistUserLearningKey(LEARNING_STORAGE_KEYS.AFFINITIES, userScope, updated);
+        return updated;
+      });
+    },
+    [userScope]
+  );
 
-  const recordSearchKeyword = (keyword: string) => {
-    const trimmed = keyword.trim().toLowerCase();
-    if (!trimmed || trimmed.length < 2) return;
-    setSearchKeywordsHistory((prev) => {
-      const updated = [trimmed, ...prev.filter((k) => k !== trimmed)].slice(0, 10);
-      persistUserLearningKey(LEARNING_STORAGE_KEYS.SEARCH_HISTORY, userScope, updated);
-      return updated;
-    });
-  };
+  const recordSearchKeyword = useCallback(
+    (keyword: string) => {
+      const trimmed = keyword.trim().toLowerCase();
+      if (!trimmed || trimmed.length < 2) return;
+      setSearchKeywordsHistory((prev) => {
+        const updated = [trimmed, ...prev.filter((k) => k !== trimmed)].slice(0, 10);
+        persistUserLearningKey(LEARNING_STORAGE_KEYS.SEARCH_HISTORY, userScope, updated);
+        return updated;
+      });
+    },
+    [userScope]
+  );
 
-  const hasReviewedCourse = (courseId: string) =>
-    reviewedCourseIds.includes(courseId) || !!userProgress[courseId]?.hasReviewed;
+  const hasReviewedCourse = useCallback(
+    (courseId: string) => reviewedSet.has(courseId) || !!userProgress[courseId]?.hasReviewed,
+    [reviewedSet, userProgress]
+  );
 
-  const isCertificateUnlocked = (courseId: string) => {
-    if (canBypassCourseLocks) return true;
-    const progress = userProgress[courseId];
-    const hasServerCert =
-      Boolean(progress?.certificateId) || certificates.some((c) => c.courseId === courseId);
-    return Boolean(progress?.isCompleted && hasReviewedCourse(courseId) && hasServerCert);
-  };
+  const isCertificateUnlocked = useCallback(
+    (courseId: string) => {
+      if (canBypassCourseLocks) return true;
+      const progress = userProgress[courseId];
+      const hasServerCert =
+        Boolean(progress?.certificateId) || certificates.some((c) => c.courseId === courseId);
+      return Boolean(progress?.isCompleted && hasReviewedCourse(courseId) && hasServerCert);
+    },
+    [canBypassCourseLocks, userProgress, certificates, hasReviewedCourse]
+  );
 
   const unlockCertificateForDev = (courseId: string, studentName?: string): Certificate | null => {
     const devEnabled = typeof __DEV__ !== 'undefined' && __DEV__;
@@ -820,82 +922,255 @@ export const LearningProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     return serverCert;
   };
 
-  const getRecommendedCourses = () =>
-    computeRecommendedCourses({
+  const recommendedCoursesResult = useMemo(
+    () =>
+      computeRecommendedCourses({
+        courses: catalog.courses,
+        categories: catalog.categories,
+        userProgress,
+        categoryAffinities,
+        searchKeywordsHistory,
+      }),
+    [catalog.courses, catalog.categories, userProgress, categoryAffinities, searchKeywordsHistory]
+  );
+
+  const getRecommendedCourses = useCallback(
+    () => recommendedCoursesResult,
+    [recommendedCoursesResult]
+  );
+
+  const hasActiveLiveWorkshop = useMemo(
+    () => catalog.workshops.some((w) => !!w.isLive),
+    [catalog.workshops]
+  );
+
+  const actionDispatchRef = useRef({
+    toggleBookmark,
+    enrollInCourse,
+    markLessonCompleted,
+    recordCategoryInteraction,
+    recordSearchKeyword,
+    recordWatchPosition,
+    refreshCourses: catalog.refreshCourses,
+    refreshBranding: catalog.refreshBranding,
+    unlockCertificateForDev,
+    submitMandatoryCourseReview,
+  });
+  actionDispatchRef.current = {
+    toggleBookmark,
+    enrollInCourse,
+    markLessonCompleted,
+    recordCategoryInteraction,
+    recordSearchKeyword,
+    recordWatchPosition,
+    refreshCourses: catalog.refreshCourses,
+    refreshBranding: catalog.refreshBranding,
+    unlockCertificateForDev,
+    submitMandatoryCourseReview,
+  };
+
+  const stableToggleBookmark = useCallback(
+    (courseId: string) => actionDispatchRef.current.toggleBookmark(courseId),
+    []
+  );
+  const stableEnrollInCourse = useCallback(
+    (courseId: string) => actionDispatchRef.current.enrollInCourse(courseId),
+    []
+  );
+  const stableMarkLessonCompleted = useCallback(
+    (courseId: string, lessonId: string) =>
+      actionDispatchRef.current.markLessonCompleted(courseId, lessonId),
+    []
+  );
+  const stableRecordCategoryInteraction = useCallback(
+    (categoryId: string) => actionDispatchRef.current.recordCategoryInteraction(categoryId),
+    []
+  );
+  const stableRecordSearchKeyword = useCallback(
+    (keyword: string) => actionDispatchRef.current.recordSearchKeyword(keyword),
+    []
+  );
+  const stableRecordWatchPosition = useCallback(
+    (courseId: string, lessonId: string, seconds: number) =>
+      actionDispatchRef.current.recordWatchPosition(courseId, lessonId, seconds),
+    []
+  );
+  const stableRefreshCourses = useCallback(() => actionDispatchRef.current.refreshCourses(), []);
+  const stableRefreshBranding = useCallback(
+    (force?: boolean) => actionDispatchRef.current.refreshBranding(force),
+    []
+  );
+  const stableUnlockCertificateForDev = useCallback(
+    (courseId: string, studentName?: string) =>
+      actionDispatchRef.current.unlockCertificateForDev(courseId, studentName),
+    []
+  );
+  const stableSubmitMandatoryCourseReview = useCallback(
+    (courseId: string, rating: number, feedback: string, userName?: string, userRole?: string) =>
+      actionDispatchRef.current.submitMandatoryCourseReview(
+        courseId,
+        rating,
+        feedback,
+        userName,
+        userRole
+      ),
+    []
+  );
+
+  const actionsValue = useMemo<LearningActionsContextType>(
+    () => ({
+      toggleBookmark: stableToggleBookmark,
+      setSelectedCategory,
+      setSearchQuery,
+      recordCategoryInteraction: stableRecordCategoryInteraction,
+      recordSearchKeyword: stableRecordSearchKeyword,
+      enrollInCourse: stableEnrollInCourse,
+      markLessonCompleted: stableMarkLessonCompleted,
+      recordWatchPosition: stableRecordWatchPosition,
+      refreshCourses: stableRefreshCourses,
+      refreshBranding: stableRefreshBranding,
+    }),
+    [
+      stableToggleBookmark,
+      stableRecordCategoryInteraction,
+      stableRecordSearchKeyword,
+      stableEnrollInCourse,
+      stableMarkLessonCompleted,
+      stableRecordWatchPosition,
+      stableRefreshCourses,
+      stableRefreshBranding,
+    ]
+  );
+
+  const value = useMemo<LearningContextType>(
+    () => ({
       courses: catalog.courses,
+      totalCourseCount: catalog.totalCourseCount,
       categories: catalog.categories,
+      workshops: catalog.workshops,
+      hasActiveLiveWorkshop,
+      blogPosts: catalog.blogPosts,
+      isLoadingCourses: catalog.isLoadingCourses,
+      coursesError: catalog.coursesError,
       userProgress,
-      categoryAffinities,
-      searchKeywordsHistory,
-    });
+      bookmarks,
+      certificates,
+      notes,
+      rsvpWorkshops,
+      selectedCategory,
+      searchQuery,
+      setSelectedCategory,
+      setSearchQuery,
+      refreshCourses: stableRefreshCourses,
+      loadCourseDetail: catalog.loadCourseDetail,
+      enrollInCourse: stableEnrollInCourse,
+      confirmServerEnrollments,
+      markLessonCompleted: stableMarkLessonCompleted,
+      toggleBookmark: stableToggleBookmark,
+      isBookmarked,
+      addNote,
+      deleteNote,
+      restoreNote,
+      getNotesForLesson,
+      getCourseProgressPercentage,
+      recordWatchPosition: stableRecordWatchPosition,
+      getWatchPosition,
+      addCourseReview,
+      rsvpForWorkshop,
+      toggleWorkshopRsvp,
+      isRsvpd,
+      getCourseById,
+      getWorkshopById,
+      recordCategoryInteraction: stableRecordCategoryInteraction,
+      recordSearchKeyword: stableRecordSearchKeyword,
+      getRecommendedCourses,
+      reviewedCourseIds,
+      hasReviewedCourse,
+      isCertificateUnlocked,
+      unlockCertificateForDev: stableUnlockCertificateForDev,
+      submitMandatoryCourseReview: stableSubmitMandatoryCourseReview,
+      pendingSyncCount,
+      isSyncingOffline,
+      syncOfflineData,
+      siteBranding: catalog.siteBranding,
+      banners: catalog.banners,
+      partnerLogos: catalog.partnerLogos,
+      homeFeatures: catalog.homeFeatures,
+      specialBundles: catalog.specialBundles,
+      studentTestimonials: catalog.studentTestimonials,
+      appRemoteConfig: catalog.appRemoteConfig,
+      isBrandingLoading: catalog.isBrandingLoading,
+      refreshBranding: stableRefreshBranding,
+      lastSyncedAt: catalog.lastSyncedAt,
+      isBackgroundSyncing: catalog.isBackgroundSyncing,
+    }),
+    [
+      catalog.courses,
+      catalog.totalCourseCount,
+      catalog.categories,
+      catalog.workshops,
+      hasActiveLiveWorkshop,
+      catalog.blogPosts,
+      catalog.isLoadingCourses,
+      catalog.coursesError,
+      userProgress,
+      bookmarks,
+      certificates,
+      notes,
+      rsvpWorkshops,
+      selectedCategory,
+      searchQuery,
+      stableRefreshCourses,
+      catalog.loadCourseDetail,
+      stableEnrollInCourse,
+      confirmServerEnrollments,
+      stableMarkLessonCompleted,
+      stableToggleBookmark,
+      isBookmarked,
+      addNote,
+      deleteNote,
+      restoreNote,
+      getNotesForLesson,
+      getCourseProgressPercentage,
+      stableRecordWatchPosition,
+      getWatchPosition,
+      addCourseReview,
+      rsvpForWorkshop,
+      toggleWorkshopRsvp,
+      isRsvpd,
+      getCourseById,
+      getWorkshopById,
+      stableRecordCategoryInteraction,
+      stableRecordSearchKeyword,
+      getRecommendedCourses,
+      reviewedCourseIds,
+      hasReviewedCourse,
+      isCertificateUnlocked,
+      stableUnlockCertificateForDev,
+      stableSubmitMandatoryCourseReview,
+      pendingSyncCount,
+      isSyncingOffline,
+      syncOfflineData,
+      catalog.siteBranding,
+      catalog.banners,
+      catalog.partnerLogos,
+      catalog.homeFeatures,
+      catalog.specialBundles,
+      catalog.studentTestimonials,
+      catalog.appRemoteConfig,
+      catalog.isBrandingLoading,
+      stableRefreshBranding,
+      catalog.lastSyncedAt,
+      catalog.isBackgroundSyncing,
+    ]
+  );
 
   return (
-    <LearningContext.Provider
-      value={{
-        courses: catalog.courses,
-        totalCourseCount: catalog.totalCourseCount,
-        categories: catalog.categories,
-        workshops: catalog.workshops,
-        hasActiveLiveWorkshop: catalog.workshops.some((w) => !!w.isLive),
-        blogPosts: catalog.blogPosts,
-        isLoadingCourses: catalog.isLoadingCourses,
-        coursesError: catalog.coursesError,
-        userProgress,
-        bookmarks,
-        certificates,
-        notes,
-        rsvpWorkshops,
-        selectedCategory,
-        searchQuery,
-        setSelectedCategory,
-        setSearchQuery,
-        refreshCourses: catalog.refreshCourses,
-        loadCourseDetail: catalog.loadCourseDetail,
-        enrollInCourse,
-        confirmServerEnrollments,
-        markLessonCompleted,
-        toggleBookmark,
-        isBookmarked,
-        addNote,
-        deleteNote,
-        restoreNote,
-        getNotesForLesson,
-        getCourseProgressPercentage,
-        recordWatchPosition,
-        getWatchPosition,
-        addCourseReview,
-        rsvpForWorkshop,
-        toggleWorkshopRsvp,
-        isRsvpd,
-        getCourseById,
-        getWorkshopById,
-        recordCategoryInteraction,
-        recordSearchKeyword,
-        getRecommendedCourses,
-        reviewedCourseIds,
-        hasReviewedCourse,
-        isCertificateUnlocked,
-        unlockCertificateForDev,
-        submitMandatoryCourseReview,
-        pendingSyncCount,
-        isSyncingOffline,
-        syncOfflineData,
-        siteBranding: catalog.siteBranding,
-        banners: catalog.banners,
-        partnerLogos: catalog.partnerLogos,
-        homeFeatures: catalog.homeFeatures,
-        specialBundles: catalog.specialBundles,
-        studentTestimonials: catalog.studentTestimonials,
-        appRemoteConfig: catalog.appRemoteConfig,
-        isBrandingLoading: catalog.isBrandingLoading,
-        refreshBranding: catalog.refreshBranding,
-        lastSyncedAt: catalog.lastSyncedAt,
-        isBackgroundSyncing: catalog.isBackgroundSyncing,
-      }}
-    >
-      {children}
-    </LearningContext.Provider>
+    <LearningActionsContext.Provider value={actionsValue}>
+      <LearningContext.Provider value={value}>{children}</LearningContext.Provider>
+    </LearningActionsContext.Provider>
   );
 };
 
 export const useLearning = () => useContext(LearningContext);
+export const useLearningActions = () => useContext(LearningActionsContext);

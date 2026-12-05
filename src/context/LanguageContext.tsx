@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback, useMemo } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { translations, Language, TranslationKey } from '../i18n/translations';
 
@@ -28,38 +28,43 @@ export const LanguageProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     })();
   }, []);
 
-  const setLanguage = (newLang: Language) => {
+  const setLanguage = useCallback((newLang: Language) => {
     setLanguageState(newLang);
     AsyncStorage.setItem(LANGUAGE_STORAGE_KEY, newLang).catch(() => {});
-  };
+  }, []);
 
-  const toggleLanguage = () => {
-    const next: Language = language === 'en' ? 'bn' : 'en';
-    setLanguage(next);
-  };
+  const toggleLanguage = useCallback(() => {
+    setLanguageState((prev) => {
+      const next: Language = prev === 'en' ? 'bn' : 'en';
+      AsyncStorage.setItem(LANGUAGE_STORAGE_KEY, next).catch(() => {});
+      return next;
+    });
+  }, []);
 
-  const t = (key: TranslationKey, fallback?: string): string => {
-    const currentDict = translations[language];
-    if (currentDict && currentDict[key]) {
-      return currentDict[key];
-    }
-    // Fallback to English
-    return translations.en[key] || fallback || String(key);
-  };
-
-  return (
-    <LanguageContext.Provider
-      value={{
-        language,
-        setLanguage,
-        toggleLanguage,
-        t,
-        isBangla: language === 'bn',
-      }}
-    >
-      {children}
-    </LanguageContext.Provider>
+  const t = useCallback(
+    (key: TranslationKey, fallback?: string): string => {
+      const currentDict = translations[language];
+      if (currentDict && currentDict[key]) {
+        return currentDict[key];
+      }
+      // Fallback to English
+      return translations.en[key] || fallback || String(key);
+    },
+    [language]
   );
+
+  const value = useMemo<LanguageContextType>(
+    () => ({
+      language,
+      setLanguage,
+      toggleLanguage,
+      t,
+      isBangla: language === 'bn',
+    }),
+    [language, setLanguage, toggleLanguage, t]
+  );
+
+  return <LanguageContext.Provider value={value}>{children}</LanguageContext.Provider>;
 };
 
 export const useLanguage = () => {

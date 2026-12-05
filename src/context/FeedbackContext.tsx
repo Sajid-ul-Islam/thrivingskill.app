@@ -1,4 +1,12 @@
-import React, { createContext, useContext, useState, useCallback, useRef, useEffect } from 'react';
+import React, {
+  createContext,
+  useContext,
+  useState,
+  useCallback,
+  useMemo,
+  useRef,
+  useEffect,
+} from 'react';
 import { Alert, AlertButton, AlertOptions } from 'react-native';
 import { triggerHaptic } from '../utils/haptics';
 
@@ -118,6 +126,28 @@ export interface FeedbackContextType {
   showPopup: (options: ShowPopupOptions) => void;
   dismissPopup: () => void;
 }
+
+export interface FeedbackActionsContextType {
+  showToast: (options: ShowToastOptions) => void;
+  dismissToast: () => void;
+  showSnackbar: (options: ShowSnackbarOptions) => void;
+  dismissSnackbar: () => void;
+  showBanner: (options: ShowBannerOptions) => void;
+  dismissBanner: () => void;
+  showPopup: (options: ShowPopupOptions) => void;
+  dismissPopup: () => void;
+}
+
+const FeedbackActionsContext = createContext<FeedbackActionsContextType>({
+  showToast: () => {},
+  dismissToast: () => {},
+  showSnackbar: () => {},
+  dismissSnackbar: () => {},
+  showBanner: () => {},
+  dismissBanner: () => {},
+  showPopup: () => {},
+  dismissPopup: () => {},
+});
 
 const FeedbackContext = createContext<FeedbackContextType>({
   currentToast: null,
@@ -265,12 +295,15 @@ export const FeedbackProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   // ---------------------------------------------------------------------------
   // BANNER HANDLERS (Top announcement / system alert banner)
   // ---------------------------------------------------------------------------
+  const currentBannerRef = useRef<BannerPayload | null>(currentBanner);
+  currentBannerRef.current = currentBanner;
+
   const dismissBanner = useCallback(() => {
-    if (currentBanner?.onDismiss) {
-      currentBanner.onDismiss();
+    if (currentBannerRef.current?.onDismiss) {
+      currentBannerRef.current.onDismiss();
     }
     setCurrentBanner(null);
-  }, [currentBanner]);
+  }, []);
 
   const showBanner = useCallback(
     ({
@@ -481,26 +514,46 @@ export const FeedbackProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     };
   }, [showPopup]);
 
+  const actionsValue = useMemo<FeedbackActionsContextType>(
+    () => ({
+      showToast,
+      dismissToast,
+      showSnackbar,
+      dismissSnackbar,
+      showBanner,
+      dismissBanner,
+      showPopup,
+      dismissPopup,
+    }),
+    [
+      showToast,
+      dismissToast,
+      showSnackbar,
+      dismissSnackbar,
+      showBanner,
+      dismissBanner,
+      showPopup,
+      dismissPopup,
+    ]
+  );
+
+  const value = useMemo<FeedbackContextType>(
+    () => ({
+      currentToast,
+      currentSnackbar,
+      currentBanner,
+      currentPopup,
+      ...actionsValue,
+    }),
+    [currentToast, currentSnackbar, currentBanner, currentPopup, actionsValue]
+  );
+
   return (
-    <FeedbackContext.Provider
-      value={{
-        currentToast,
-        showToast,
-        dismissToast,
-        currentSnackbar,
-        showSnackbar,
-        dismissSnackbar,
-        currentBanner,
-        showBanner,
-        dismissBanner,
-        currentPopup,
-        showPopup,
-        dismissPopup,
-      }}
-    >
-      {children}
-    </FeedbackContext.Provider>
+    <FeedbackActionsContext.Provider value={actionsValue}>
+      <FeedbackContext.Provider value={value}>{children}</FeedbackContext.Provider>
+    </FeedbackActionsContext.Provider>
   );
 };
 
 export const useFeedback = () => useContext(FeedbackContext);
+export const useFeedbackActions = () => useContext(FeedbackActionsContext);

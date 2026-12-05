@@ -9,14 +9,13 @@ import {
   Linking,
   NativeSyntheticEvent,
   NativeScrollEvent,
-  LayoutAnimation,
 } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '../context/ThemeContext';
 import { useLanguage } from '../context/LanguageContext';
 import { useLearning } from '../context/LearningContext';
-import { useFeedback } from '../context/FeedbackContext';
+import { useFeedbackActions } from '../context/FeedbackContext';
 import {
   Header,
   LiveWorkshopCard,
@@ -47,7 +46,7 @@ export const WorkshopsScreen: React.FC<WorkshopsScreenProps> = ({
 }) => {
   const { colors, isDark } = useTheme();
   const { isBangla } = useLanguage();
-  const { showToast } = useFeedback();
+  const { showToast } = useFeedbackActions();
   const insets = useSafeAreaInsets();
   const { isTablet, containerClampStyle } = useResponsive();
   const { workshops, isLoadingCourses, coursesError, refreshCourses } = useLearning();
@@ -135,7 +134,7 @@ export const WorkshopsScreen: React.FC<WorkshopsScreenProps> = ({
       <ScrollView
         showsVerticalScrollIndicator={false}
         onScroll={handleScroll}
-        scrollEventThrottle={16}
+        scrollEventThrottle={64}
         refreshControl={
           <RefreshControl
             refreshing={refreshing || (isLoadingCourses && workshops.length > 0)}
@@ -300,7 +299,6 @@ export const WorkshopsScreen: React.FC<WorkshopsScreenProps> = ({
                 accessibilityLabel={tab.label}
                 onPress={() => {
                   triggerHaptic('selection');
-                  LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
                   setActiveTab(tab.id);
                 }}
                 activeOpacity={0.85}

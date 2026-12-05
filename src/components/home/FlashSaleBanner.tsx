@@ -3,6 +3,7 @@ import { View, Text, StyleSheet } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useTheme } from '../../context/ThemeContext';
 import { useLanguage } from '../../context/LanguageContext';
+import { useAppActive } from '../../hooks/useAppActive';
 import { FlashSaleCampaign, isFlashSaleActive } from '../../services/api/companionService';
 import { SpringPressable } from '../common/SpringPressable';
 import { shape } from '../../theme/shapes';
@@ -11,6 +12,7 @@ import { MIN_TOUCH_TARGET, typography } from '../../theme/typography';
 export interface FlashSaleBannerProps {
   sale?: FlashSaleCampaign | null;
   onPress?: (couponCode: string) => void;
+  isFocused?: boolean;
 }
 
 function formatRemainingCountdown(endTimestampSec: number, nowMs: number): string {
@@ -31,9 +33,14 @@ function formatRemainingCountdown(endTimestampSec: number, nowMs: number): strin
  * Renders a countdown campaign banner ONLY when explicitly enabled by WP Admin
  * with a valid future end timestamp. Automatically hides once expired.
  */
-export const FlashSaleBanner: React.FC<FlashSaleBannerProps> = ({ sale, onPress }) => {
+export const FlashSaleBanner: React.FC<FlashSaleBannerProps> = React.memo(function FlashSaleBanner({
+  sale,
+  onPress,
+  isFocused = true,
+}) {
   const { colors } = useTheme();
   const { isBangla } = useLanguage();
+  const isAppActive = useAppActive();
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
@@ -45,7 +52,13 @@ export const FlashSaleBanner: React.FC<FlashSaleBannerProps> = ({ sale, onPress 
       timerRef.current = null;
     }
 
-    if (!isFlashSaleActive(sale, Date.now())) {
+    if (!isFocused || !isAppActive) {
+      return;
+    }
+
+    const now = Date.now();
+    setNowMs(now);
+    if (!isFlashSaleActive(sale, now)) {
       return;
     }
 
@@ -59,7 +72,7 @@ export const FlashSaleBanner: React.FC<FlashSaleBannerProps> = ({ sale, onPress 
         timerRef.current = null;
       }
     };
-  }, [sale]);
+  }, [sale, isFocused, isAppActive]);
 
   if (!isActive || !sale || !sale.title) {
     return null;
@@ -104,7 +117,7 @@ export const FlashSaleBanner: React.FC<FlashSaleBannerProps> = ({ sale, onPress 
       ) : null}
     </SpringPressable>
   );
-};
+});
 
 const styles = StyleSheet.create({
   bannerCard: {

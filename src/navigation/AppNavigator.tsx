@@ -1,4 +1,4 @@
-import React, { useCallback, useMemo, useRef } from 'react';
+import React, { createContext, useCallback, useContext, useMemo, useRef } from 'react';
 import { Linking } from 'react-native';
 import {
   NavigationContainer,
@@ -12,7 +12,7 @@ import { createBottomTabNavigator, BottomTabBarProps } from '@react-navigation/b
 
 import { RootTab } from '../types';
 import { useTheme } from '../context/ThemeContext';
-import { useModal } from '../context/ModalContext';
+import { useModalActions } from '../context/ModalContext';
 import { useAuth } from '../context/AuthContext';
 import { HomeScreen } from '../screens/HomeScreen';
 import { CoursesScreen } from '../screens/CoursesScreen';
@@ -156,82 +156,141 @@ export function navigateByNotificationData(
 const Tab = createBottomTabNavigator<MainTabParamList>();
 const Stack = createNativeStackNavigator<RootStackParamList>();
 
-const HomeTabRoute: React.FC = () => {
-  const { openModal } = useModal();
+type TabBarRenderer = (props: BottomTabBarProps) => React.ReactNode;
+const TabBarRendererContext = createContext<TabBarRenderer | undefined>(undefined);
+
+const navigateToCoursesTab = () => navigateToTab('Courses');
+
+const HomeTabRoute: React.FC = React.memo(function HomeTabRoute() {
+  const { openModal } = useModalActions();
+  const onOpenCorporateModal = useCallback(() => openModal('corporate'), [openModal]);
+  const onOpenSubscription = useCallback(() => openModal('subscription'), [openModal]);
+  const onOpenNotifications = useCallback(() => openModal('notifications'), [openModal]);
+  const onOpenAssessment = useCallback(() => openModal('assessment'), [openModal]);
+  const onOpenSearch = useCallback(() => openModal('search'), [openModal]);
+  const onOpenDrawer = useCallback(() => openModal('drawer'), [openModal]);
+  const onOpenSupport = useCallback(() => openModal('support'), [openModal]);
+  const onNavigateTab = useCallback((tab: RootTab) => navigateToTab(tab), []);
+
   return (
     <HomeScreen
       onNavigateToCourse={navigateToCourse}
       onNavigateToLesson={navigateToLesson}
-      onNavigateTab={(tab) => navigateToTab(tab)}
-      onOpenCorporateModal={() => openModal('corporate')}
-      onOpenSubscription={() => openModal('subscription')}
-      onOpenNotifications={() => openModal('notifications')}
-      onOpenAssessment={() => openModal('assessment')}
+      onNavigateTab={onNavigateTab}
+      onOpenCorporateModal={onOpenCorporateModal}
+      onOpenSubscription={onOpenSubscription}
+      onOpenNotifications={onOpenNotifications}
+      onOpenAssessment={onOpenAssessment}
       onOpenYouTube={openYouTubeVideos}
-      onOpenSearch={() => openModal('search')}
-      onOpenDrawer={() => openModal('drawer')}
-      onOpenSupport={() => openModal('support')}
+      onOpenSearch={onOpenSearch}
+      onOpenDrawer={onOpenDrawer}
+      onOpenSupport={onOpenSupport}
     />
   );
-};
+});
 
-const CoursesTabRoute: React.FC = () => {
-  const { openModal } = useModal();
+const CoursesTabRoute: React.FC = React.memo(function CoursesTabRoute() {
+  const { openModal } = useModalActions();
+  const onOpenSubscription = useCallback(() => openModal('subscription'), [openModal]);
+  const onOpenNotifications = useCallback(() => openModal('notifications'), [openModal]);
+  const onOpenDrawer = useCallback(() => openModal('drawer'), [openModal]);
+  const onOpenSupport = useCallback(() => openModal('support'), [openModal]);
+  const onOpenSearch = useCallback(() => openModal('search'), [openModal]);
+
   return (
     <CoursesScreen
       onNavigateToCourse={navigateToCourse}
-      onOpenSubscription={() => openModal('subscription')}
-      onOpenNotifications={() => openModal('notifications')}
-      onOpenDrawer={() => openModal('drawer')}
-      onOpenSupport={() => openModal('support')}
-      onOpenSearch={() => openModal('search')}
+      onOpenSubscription={onOpenSubscription}
+      onOpenNotifications={onOpenNotifications}
+      onOpenDrawer={onOpenDrawer}
+      onOpenSupport={onOpenSupport}
+      onOpenSearch={onOpenSearch}
     />
   );
-};
+});
 
-const MyLearningTabRoute: React.FC = () => {
-  const { openModal } = useModal();
+const MyLearningTabRoute: React.FC = React.memo(function MyLearningTabRoute() {
+  const { openModal } = useModalActions();
+  const onOpenSubscription = useCallback(() => openModal('subscription'), [openModal]);
+  const onOpenNotifications = useCallback(() => openModal('notifications'), [openModal]);
+  const onOpenDrawer = useCallback(() => openModal('drawer'), [openModal]);
+  const onOpenSupport = useCallback(() => openModal('support'), [openModal]);
+
   return (
     <MyLearningScreen
       onNavigateToCourse={navigateToCourse}
       onNavigateToLesson={navigateToLesson}
-      onBrowseCourses={() => navigateToTab('Courses')}
-      onOpenSubscription={() => openModal('subscription')}
-      onOpenNotifications={() => openModal('notifications')}
+      onBrowseCourses={navigateToCoursesTab}
+      onOpenSubscription={onOpenSubscription}
+      onOpenNotifications={onOpenNotifications}
       onOpenYouTube={openYouTubeVideos}
-      onOpenDrawer={() => openModal('drawer')}
-      onOpenSupport={() => openModal('support')}
+      onOpenDrawer={onOpenDrawer}
+      onOpenSupport={onOpenSupport}
     />
   );
-};
+});
 
-const WorkshopsTabRoute: React.FC = () => {
-  const { openModal } = useModal();
+const WorkshopsTabRoute: React.FC = React.memo(function WorkshopsTabRoute() {
+  const { openModal } = useModalActions();
+  const onOpenSubscription = useCallback(() => openModal('subscription'), [openModal]);
+  const onOpenNotifications = useCallback(() => openModal('notifications'), [openModal]);
+  const onOpenDrawer = useCallback(() => openModal('drawer'), [openModal]);
+  const onOpenSupport = useCallback(() => openModal('support'), [openModal]);
+
   return (
     <WorkshopsScreen
-      onOpenSubscription={() => openModal('subscription')}
-      onOpenNotifications={() => openModal('notifications')}
-      onOpenDrawer={() => openModal('drawer')}
-      onOpenSupport={() => openModal('support')}
+      onOpenSubscription={onOpenSubscription}
+      onOpenNotifications={onOpenNotifications}
+      onOpenDrawer={onOpenDrawer}
+      onOpenSupport={onOpenSupport}
     />
   );
-};
+});
 
-const ProfileTabRoute: React.FC = () => {
-  const { openModal } = useModal();
+const ProfileTabRoute: React.FC = React.memo(function ProfileTabRoute() {
+  const { openModal } = useModalActions();
+  const onOpenCorporateModal = useCallback(() => openModal('corporate'), [openModal]);
+  const onOpenSubscription = useCallback(() => openModal('subscription'), [openModal]);
+  const onOpenNotifications = useCallback(() => openModal('notifications'), [openModal]);
+  const onOpenDrawer = useCallback(() => openModal('drawer'), [openModal]);
+  const onOpenSupport = useCallback(() => openModal('support'), [openModal]);
+  const onNavigateTab = useCallback((tab: RootTab) => navigateToTab(tab), []);
+
   return (
     <ProfileScreen
-      onOpenCorporateModal={() => openModal('corporate')}
-      onOpenSubscription={() => openModal('subscription')}
-      onOpenNotifications={() => openModal('notifications')}
-      onNavigateTab={(tab: RootTab) => navigateToTab(tab)}
+      onOpenCorporateModal={onOpenCorporateModal}
+      onOpenSubscription={onOpenSubscription}
+      onOpenNotifications={onOpenNotifications}
+      onNavigateTab={onNavigateTab}
       onNavigateToCourse={navigateToCourse}
       onNavigateToLesson={navigateToLesson}
-      onOpenDrawer={() => openModal('drawer')}
-      onOpenSupport={() => openModal('support')}
+      onOpenDrawer={onOpenDrawer}
+      onOpenSupport={onOpenSupport}
     />
   );
-};
+});
+
+/**
+ * Module-level stable Tab Navigator screen component.
+ * Keeping MainTabs hoisted outside AppNavigator guarantees React Navigation never
+ * tears down or re-reconciles the bottom-tab tree when parent props or context values update.
+ */
+const MainTabs: React.FC = React.memo(function MainTabs() {
+  const renderTabBar = useContext(TabBarRendererContext);
+  return (
+    <Tab.Navigator
+      initialRouteName="Home"
+      tabBar={renderTabBar}
+      screenOptions={{ headerShown: false, lazy: true }}
+    >
+      <Tab.Screen name="Home" component={HomeTabRoute} />
+      <Tab.Screen name="Courses" component={CoursesTabRoute} />
+      <Tab.Screen name="MyLearning" component={MyLearningTabRoute} />
+      <Tab.Screen name="Workshops" component={WorkshopsTabRoute} />
+      <Tab.Screen name="Profile" component={ProfileTabRoute} />
+    </Tab.Navigator>
+  );
+});
 
 const CourseDetailRoute: React.FC<{ route: { params: { courseId: string } } }> = ({ route }) => (
   <CourseDetailScreen
@@ -283,11 +342,16 @@ interface AppNavigatorProps {
   onRouteChange?: (info: { routeName: keyof RootStackParamList; activeTab: RootTab }) => void;
 }
 
-export const AppNavigator: React.FC<AppNavigatorProps> = ({ renderTabBar, onRouteChange }) => {
+export const AppNavigator: React.FC<AppNavigatorProps> = React.memo(function AppNavigator({
+  renderTabBar,
+  onRouteChange,
+}) {
   const { colors, isDark } = useTheme();
-  const { setAuthInitialMode } = useModal();
+  const { setAuthInitialMode } = useModalActions();
   const { isAuthenticated, setAuthModalVisible } = useAuth();
   const lastRouteRef = useRef<string>('MainTabs');
+  const onRouteChangeRef = useRef(onRouteChange);
+  onRouteChangeRef.current = onRouteChange;
 
   const navTheme = useMemo(() => {
     const base = isDark ? DarkTheme : DefaultTheme;
@@ -306,19 +370,11 @@ export const AppNavigator: React.FC<AppNavigatorProps> = ({ renderTabBar, onRout
     };
   }, [colors, isDark]);
 
-  const handleStateChange = useCallback(
-    (state: NavigationState | undefined) => {
-      const info = extractActiveRouteInfo(state);
-      lastRouteRef.current = info.routeName;
-      onRouteStateSync(info);
-    },
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [onRouteChange]
-  );
-
-  const onRouteStateSync = (info: { routeName: keyof RootStackParamList; activeTab: RootTab }) => {
-    onRouteChange?.(info);
-  };
+  const handleStateChange = useCallback((state: NavigationState | undefined) => {
+    const info = extractActiveRouteInfo(state);
+    lastRouteRef.current = info.routeName;
+    onRouteChangeRef.current?.(info);
+  }, []);
 
   const handleIncomingAuthUrl = useCallback(
     (url: string) => {
@@ -331,51 +387,40 @@ export const AppNavigator: React.FC<AppNavigatorProps> = ({ renderTabBar, onRout
     [isAuthenticated, setAuthInitialMode, setAuthModalVisible]
   );
 
-  const MainTabs = useCallback(
-    () => (
-      <Tab.Navigator
-        initialRouteName="Home"
-        tabBar={renderTabBar}
-        screenOptions={{ headerShown: false, lazy: true }}
-      >
-        <Tab.Screen name="Home" component={HomeTabRoute} />
-        <Tab.Screen name="Courses" component={CoursesTabRoute} />
-        <Tab.Screen name="MyLearning" component={MyLearningTabRoute} />
-        <Tab.Screen name="Workshops" component={WorkshopsTabRoute} />
-        <Tab.Screen name="Profile" component={ProfileTabRoute} />
-      </Tab.Navigator>
-    ),
-    [renderTabBar]
+  const handleReady = useCallback(() => {
+    flushPendingNavigation();
+    Linking.getInitialURL()
+      .then((url) => {
+        if (url) handleIncomingAuthUrl(url);
+      })
+      .catch(() => {});
+  }, [handleIncomingAuthUrl]);
+
+  const stackScreenOptions = useMemo(
+    () => ({
+      headerShown: false,
+      animation: 'slide_from_right' as const,
+      contentStyle: { backgroundColor: colors.background },
+    }),
+    [colors.background]
   );
 
   return (
-    <NavigationContainer
-      ref={navigationRef}
-      linking={APP_LINKING_CONFIG}
-      theme={navTheme}
-      onReady={() => {
-        flushPendingNavigation();
-        Linking.getInitialURL()
-          .then((url) => {
-            if (url) handleIncomingAuthUrl(url);
-          })
-          .catch(() => {});
-      }}
-      onStateChange={handleStateChange}
-    >
-      <Stack.Navigator
-        initialRouteName="MainTabs"
-        screenOptions={{
-          headerShown: false,
-          animation: 'slide_from_right',
-          contentStyle: { backgroundColor: colors.background },
-        }}
+    <TabBarRendererContext.Provider value={renderTabBar}>
+      <NavigationContainer
+        ref={navigationRef}
+        linking={APP_LINKING_CONFIG}
+        theme={navTheme}
+        onReady={handleReady}
+        onStateChange={handleStateChange}
       >
-        <Stack.Screen name="MainTabs" component={MainTabs} />
-        <Stack.Screen name="CourseDetail" component={CourseDetailRoute as any} />
-        <Stack.Screen name="LessonPlayer" component={LessonPlayerRoute as any} />
-        <Stack.Screen name="YouTubeVideos" component={YouTubeVideosRoute} />
-      </Stack.Navigator>
-    </NavigationContainer>
+        <Stack.Navigator initialRouteName="MainTabs" screenOptions={stackScreenOptions}>
+          <Stack.Screen name="MainTabs" component={MainTabs} />
+          <Stack.Screen name="CourseDetail" component={CourseDetailRoute as any} />
+          <Stack.Screen name="LessonPlayer" component={LessonPlayerRoute as any} />
+          <Stack.Screen name="YouTubeVideos" component={YouTubeVideosRoute} />
+        </Stack.Navigator>
+      </NavigationContainer>
+    </TabBarRendererContext.Provider>
   );
-};
+});

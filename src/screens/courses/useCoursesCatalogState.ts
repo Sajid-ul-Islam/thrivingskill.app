@@ -1,11 +1,5 @@
 import { useState, useRef, useMemo, useEffect, useCallback, startTransition } from 'react';
-import {
-  FlatList,
-  TextInput,
-  NativeSyntheticEvent,
-  NativeScrollEvent,
-  LayoutAnimation,
-} from 'react-native';
+import { FlatList, TextInput, NativeSyntheticEvent, NativeScrollEvent } from 'react-native';
 import { triggerHaptic } from '../../utils/haptics';
 import { CANONICAL_DEPARTMENTS_MAP, getCanonicalDepartmentId } from '../../components';
 import { getCanonicalCareerTrackCourses } from '../../services/site/siteNavigationService';
@@ -36,7 +30,10 @@ export function useCoursesCatalogState(onOpenSearch?: () => void) {
     bookmarks,
     toggleBookmark,
     userProgress,
+    getCourseProgressPercentage,
   } = useLearning();
+
+  const bookmarkSet = useMemo(() => new Set(bookmarks), [bookmarks]);
 
   const [selectedLevel, setSelectedLevel] = useState<LevelFilter>('All');
   const [selectedPriceFilter, setSelectedPriceFilter] = useState<PriceFilter>('all');
@@ -224,7 +221,6 @@ export function useCoursesCatalogState(onOpenSearch?: () => void) {
   const handleCategorySelect = useCallback(
     (catId: string) => {
       triggerHaptic('selection');
-      LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
       startTransition(() => setSelectedCategory(catId));
       flatListRef.current?.scrollToOffset({ offset: 0, animated: false });
     },
@@ -233,28 +229,24 @@ export function useCoursesCatalogState(onOpenSearch?: () => void) {
 
   const handleLevelSelect = useCallback((lvl: LevelFilter) => {
     triggerHaptic('selection');
-    LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
     startTransition(() => setSelectedLevel(lvl));
     flatListRef.current?.scrollToOffset({ offset: 0, animated: false });
   }, []);
 
   const handleDurationFilterSelect = useCallback((df: DurationFilter) => {
     triggerHaptic('selection');
-    LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
     startTransition(() => setSelectedDurationFilter(df));
     flatListRef.current?.scrollToOffset({ offset: 0, animated: false });
   }, []);
 
   const handlePriceFilterSelect = useCallback((pf: PriceFilter) => {
     triggerHaptic('selection');
-    LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
     startTransition(() => setSelectedPriceFilter(pf));
     flatListRef.current?.scrollToOffset({ offset: 0, animated: false });
   }, []);
 
   const handleSortToggle = useCallback(() => {
     triggerHaptic('selection');
-    LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
     const order: SortOption[] = ['popular', 'newest', 'rating', 'price-low', 'price-high'];
     const nextIdx = (order.indexOf(selectedSort) + 1) % order.length;
     startTransition(() => setSelectedSort(order[nextIdx]));
@@ -471,8 +463,10 @@ export function useCoursesCatalogState(onOpenSearch?: () => void) {
     searchQuery,
     setSearchQuery,
     bookmarks,
+    bookmarkSet,
     toggleBookmark,
     userProgress,
+    getCourseProgressPercentage,
     selectedLevel,
     setSelectedLevel,
     selectedPriceFilter,

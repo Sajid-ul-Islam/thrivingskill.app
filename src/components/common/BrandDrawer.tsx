@@ -27,8 +27,8 @@ import { ServicesModal } from '../modals/ServicesModal';
 import { InstructorsModal } from '../modals/InstructorsModal';
 import { RootTab } from '../../types';
 import { shape } from '../../theme/shapes';
-import { Env } from '../../config/env';
 import { APP_VERSION } from '../../config/appVersion';
+import { Env } from '../../config/env';
 import { MessengerIcon } from './MessengerIcon';
 
 interface BrandDrawerProps {
@@ -43,9 +43,31 @@ interface BrandDrawerProps {
   onOpenCorporate?: () => void;
 }
 
-export const BrandDrawer: React.FC<BrandDrawerProps> = ({
+/**
+ * Thin zero-context shell: keeps BrandDrawer completely unmounted (zero context
+ * subscriptions or child modals) until actually opened, while preserving its smooth
+ * 200ms slide-out dismissal animation.
+ */
+export const BrandDrawer: React.FC<BrandDrawerProps> = React.memo(function BrandDrawer(props) {
+  const [mounted, setMounted] = useState(props.visible);
+
+  useEffect(() => {
+    if (props.visible) {
+      setMounted(true);
+    }
+  }, [props.visible]);
+
+  if (!mounted) {
+    return null;
+  }
+
+  return <BrandDrawerContent {...props} onDismissComplete={() => setMounted(false)} />;
+});
+
+const BrandDrawerContent: React.FC<BrandDrawerProps & { onDismissComplete: () => void }> = ({
   visible,
   onClose,
+  onDismissComplete,
   onNavigateTab,
   onOpenYouTube,
   onOpenAssessment,
@@ -74,10 +96,11 @@ export const BrandDrawer: React.FC<BrandDrawerProps> = ({
   const [servicesInitialId, setServicesInitialId] = useState<string | undefined>(undefined);
   const [instructorsModalVisible, setInstructorsModalVisible] = useState(false);
 
-  const [modalRendered, setModalRendered] = useState(visible);
   const slideAnim = useRef(new Animated.Value(-drawerWidth)).current;
   const fadeAnim = useRef(new Animated.Value(0)).current;
   const navTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const onDismissCompleteRef = useRef(onDismissComplete);
+  onDismissCompleteRef.current = onDismissComplete;
 
   useEffect(() => {
     return () => {
@@ -89,7 +112,6 @@ export const BrandDrawer: React.FC<BrandDrawerProps> = ({
 
   useEffect(() => {
     if (visible) {
-      setModalRendered(true);
       Animated.parallel([
         Animated.spring(slideAnim, {
           toValue: 0,
@@ -116,12 +138,10 @@ export const BrandDrawer: React.FC<BrandDrawerProps> = ({
           useNativeDriver: true,
         }),
       ]).start(() => {
-        setModalRendered(false);
+        onDismissCompleteRef.current();
       });
     }
   }, [visible, drawerWidth, slideAnim, fadeAnim]);
-
-  if (!modalRendered) return null;
 
   const handleNav = (action: () => void) => {
     onClose();
@@ -138,14 +158,10 @@ export const BrandDrawer: React.FC<BrandDrawerProps> = ({
     Linking.openURL('tel:01312100288').catch(() => {});
   };
 
-  const handleOpenWebsite = () => {
-    Linking.openURL(Env.SITE_URL).catch(() => {});
-  };
-
   return (
     <Modal
       transparent
-      visible={modalRendered}
+      visible={true}
       animationType="none"
       onRequestClose={onClose}
       statusBarTranslucent
@@ -867,46 +883,53 @@ export const BrandDrawer: React.FC<BrandDrawerProps> = ({
         </Animated.View>
       </View>
 
-      <AboutTSLModal
-        visible={aboutModalVisible}
-        onClose={() => setAboutModalVisible(false)}
-        initialTab={aboutInitialTab}
-        onNavigateTab={(tab) => {
-          setAboutModalVisible(false);
-          handleNav(() => onNavigateTab(tab));
-        }}
-      />
+      {aboutModalVisible && (
+        <AboutTSLModal
+          visible
+          onClose={() => setAboutModalVisible(false)}
+          initialTab={aboutInitialTab}
+          onNavigateTab={(tab) => {
+            setAboutModalVisible(false);
+            handleNav(() => onNavigateTab(tab));
+          }}
+        />
+      )}
 
-      <LegalPolicyModal
-        visible={legalModalVisible}
-        onClose={() => setLegalModalVisible(false)}
-        initialTab={legalInitialTab}
-        initialPrivacyLang={legalPrivacyLang}
-      />
+      {legalModalVisible && (
+        <LegalPolicyModal
+          visible
+          onClose={() => setLegalModalVisible(false)}
+          initialTab={legalInitialTab}
+          initialPrivacyLang={legalPrivacyLang}
+        />
+      )}
 
-      <HelpFaqModal visible={helpFaqModalVisible} onClose={() => setHelpFaqModalVisible(false)} />
+      {helpFaqModalVisible && (
+        <HelpFaqModal visible onClose={() => setHelpFaqModalVisible(false)} />
+      )}
 
-      <BlogModal visible={blogModalVisible} onClose={() => setBlogModalVisible(false)} />
+      {blogModalVisible && <BlogModal visible onClose={() => setBlogModalVisible(false)} />}
 
-      <EbookModal visible={ebookModalVisible} onClose={() => setEbookModalVisible(false)} />
+      {ebookModalVisible && <EbookModal visible onClose={() => setEbookModalVisible(false)} />}
 
-      <ServicesModal
-        visible={servicesModalVisible}
-        onClose={() => setServicesModalVisible(false)}
-        initialServiceId={servicesInitialId}
-        onOpenInquiry={(title) => {
-          setServicesModalVisible(false);
-          if (onOpenCorporate) {
-            onClose();
-            onOpenCorporate();
-          }
-        }}
-      />
+      {servicesModalVisible && (
+        <ServicesModal
+          visible
+          onClose={() => setServicesModalVisible(false)}
+          initialServiceId={servicesInitialId}
+          onOpenInquiry={() => {
+            setServicesModalVisible(false);
+            if (onOpenCorporate) {
+              onClose();
+              onOpenCorporate();
+            }
+          }}
+        />
+      )}
 
-      <InstructorsModal
-        visible={instructorsModalVisible}
-        onClose={() => setInstructorsModalVisible(false)}
-      />
+      {instructorsModalVisible && (
+        <InstructorsModal visible onClose={() => setInstructorsModalVisible(false)} />
+      )}
     </Modal>
   );
 };

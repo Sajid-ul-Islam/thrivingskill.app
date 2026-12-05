@@ -164,7 +164,7 @@ export const MyLearningScreen: React.FC<MyLearningScreenProps> = ({
           { paddingBottom: Math.max(insets.bottom, 16) + 84 },
         ]}
         onScroll={handleScroll}
-        scrollEventThrottle={16}
+        scrollEventThrottle={64}
       >
         <View style={styles.analyticsSection}>
           <ProfileLearningAnalytics

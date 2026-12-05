@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import {
   View,
   StyleSheet,
@@ -8,7 +8,6 @@ import {
   UIManager,
   Animated,
   Easing,
-  LayoutAnimation,
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider, SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -17,15 +16,15 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { shape } from './src/theme/shapes';
 
 import { ThemeProvider, useTheme } from './src/context/ThemeContext';
-import { LearningProvider, useLearning } from './src/context/LearningContext';
+import { LearningProvider, useLearning, useLearningActions } from './src/context/LearningContext';
 import { SaaSProvider } from './src/context/SaaSContext';
 import { AuthProvider, useAuth } from './src/context/AuthContext';
 import { LanguageProvider, useLanguage } from './src/context/LanguageContext';
 import { GamificationProvider, useGamification } from './src/context/GamificationContext';
 import { YouTubeProvider, useYouTube } from './src/context/YouTubeContext';
-import { FeedbackProvider, useFeedback } from './src/context/FeedbackContext';
+import { FeedbackProvider, useFeedback, useFeedbackActions } from './src/context/FeedbackContext';
 import { NetworkProvider } from './src/context/NetworkContext';
-import { ModalProvider, useModal } from './src/context/ModalContext';
+import { ModalProvider, useModalActions } from './src/context/ModalContext';
 import { triggerHaptic } from './src/utils/haptics';
 import { RootTab } from './src/types';
 import {
@@ -152,30 +151,256 @@ const AnimatedTabIcon: React.FC<{
   );
 };
 
-const MainAppContent: React.FC = () => {
+const AppBottomTabBar: React.FC<BottomTabBarProps> = React.memo(function AppBottomTabBar({
+  state,
+  navigation,
+}) {
   const { colors, isDark } = useTheme();
   const { t } = useLanguage();
   const insets = useSafeAreaInsets();
-  const { userProgress, hasActiveLiveWorkshop, toggleBookmark } = useLearning();
+  const { userProgress, hasActiveLiveWorkshop } = useLearning();
+  const [tabBarWidth, setTabBarWidth] = useState(0);
+
+  const inProgressCount = useMemo(
+    () => Object.values(userProgress).filter((p) => !p.isCompleted).length,
+    [userProgress]
+  );
+
+  const tabItems = useMemo<
+    {
+      id: RootTab;
+      label: string;
+      icon: string;
+      iconOutline: string;
+      badgeCount?: number;
+      isLiveBadge?: boolean;
+    }[]
+  >(
+    () => [
+      { id: 'Home', label: t('tabHome'), icon: 'home', iconOutline: 'home-outline' },
+      { id: 'Courses', label: t('tabCourses'), icon: 'compass', iconOutline: 'compass-outline' },
+      {
+        id: 'MyLearning',
+        label: t('tabMyCourses'),
+        icon: 'book',
+        iconOutline: 'book-outline',
+        badgeCount: inProgressCount,
+      },
+      {
+        id: 'Workshops',
+        label: t('tabLiveClass'),
+        icon: 'videocam',
+        iconOutline: 'videocam-outline',
+        isLiveBadge: hasActiveLiveWorkshop,
+      },
+      { id: 'Profile', label: t('tabProfile'), icon: 'person', iconOutline: 'person-outline' },
+    ],
+    [t, inProgressCount, hasActiveLiveWorkshop]
+  );
+
+  const currentTab = (state.routes[state.index]?.name as RootTab) || 'Home';
+  const activeIndex = tabItems.findIndex((item) => item.id === currentTab);
+
+  return (
+    <View
+      style={[
+        styles.tabBar,
+        {
+          backgroundColor: colors.tabBarBg,
+          borderTopColor: colors.tabBarBorder,
+          shadowColor: colors.cardShadow,
+          paddingBottom: Math.max(insets.bottom, Platform.OS === 'ios' ? 12 : 8),
+        },
+      ]}
+    >
+      <View
+        style={styles.tabBarInner}
+        onLayout={(e) => {
+          const width = e.nativeEvent.layout.width;
+          if (width > 0 && width !== tabBarWidth) {
+            setTabBarWidth(width);
+          }
+        }}
+      >
+        <SlidingTabBarIndicator
+          activeIndex={activeIndex}
+          tabCount={tabItems.length}
+          containerWidth={tabBarWidth}
+          isDark={isDark}
+          accentColor={colors.accent}
+        />
+        {tabItems.map((tab) => {
+          const isActive = currentTab === tab.id;
+          return (
+            <Pressable
+              key={tab.id}
+              style={styles.tabButton}
+              onPress={() => {
+                triggerHaptic('selection');
+                navigation.navigate(tab.id);
+              }}
+              android_ripple={{
+                color: isDark ? 'rgba(255, 255, 255, 0.14)' : 'rgba(16, 47, 83, 0.08)',
+                borderless: true,
+                radius: 32,
+              }}
+              accessibilityRole="tab"
+              accessibilityState={{ selected: isActive }}
+              accessibilityLabel={tab.label}
+            >
+              <View style={styles.tabPillIndicator}>
+                <AnimatedTabIcon
+                  isActive={isActive}
+                  name={isActive ? tab.icon : tab.iconOutline}
+                  size={21}
+                  color={isActive ? colors.tabActive : colors.tabInactive}
+                />
+                {tab.isLiveBadge ? (
+                  <View style={styles.tabLivePill}>
+                    <View style={styles.tabLiveDot} />
+                    <Text style={styles.tabLiveText}>LIVE</Text>
+                  </View>
+                ) : tab.badgeCount && tab.badgeCount > 0 ? (
+                  <View style={[styles.tabBadge, { backgroundColor: colors.accent }]}>
+                    <Text style={[styles.tabBadgeText, { color: colors.onAccent }]}>
+                      {tab.badgeCount}
+                    </Text>
+                  </View>
+                ) : null}
+              </View>
+              <View style={styles.tabLabelContainer}>
+                <Text
+                  style={[
+                    styles.tabButtonLabel,
+                    {
+                      color: isActive ? colors.tabActive : colors.tabInactive,
+                      fontWeight: isActive ? '700' : '500',
+                    },
+                  ]}
+                  numberOfLines={1}
+                >
+                  {tab.label}
+                </Text>
+              </View>
+            </Pressable>
+          );
+        })}
+      </View>
+    </View>
+  );
+});
+
+const renderBottomTabBar = (props: BottomTabBarProps) => <AppBottomTabBar {...props} />;
+
+const CrmAndMiniPlayerHost: React.FC<{ currentRouteName: keyof RootStackParamList }> = React.memo(
+  function CrmAndMiniPlayerHost({ currentRouteName }) {
+    const insets = useSafeAreaInsets();
+    const { activeVideo, playerMode } = useYouTube();
+    const { openModal } = useModalActions();
+    const isMainTabs = currentRouteName === 'MainTabs';
+    const handleOpenSupport = useCallback(() => openModal('support'), [openModal]);
+
+    return (
+      <>
+        <YouTubeMiniPlayer
+          bottomOffset={
+            isMainTabs
+              ? 64 + Math.max(insets.bottom, Platform.OS === 'ios' ? 12 : 8)
+              : Math.max(insets.bottom, 16)
+          }
+        />
+
+        {(isMainTabs || currentRouteName === 'CourseDetail') && (
+          <FloatingCrmWidget
+            bottomOffset={
+              currentRouteName === 'CourseDetail'
+                ? 84 + Math.max(insets.bottom, Platform.OS === 'ios' ? 12 : 8)
+                : (playerMode === 'mini' && activeVideo !== null ? 134 : 68) +
+                  Math.max(insets.bottom, Platform.OS === 'ios' ? 12 : 8)
+            }
+            inquiryType={currentRouteName === 'CourseDetail' ? 'course' : 'general'}
+            onOpenFullModal={handleOpenSupport}
+          />
+        )}
+      </>
+    );
+  }
+);
+
+const FeedbackOverlayHost: React.FC<{ isMainTabs: boolean }> = React.memo(
+  function FeedbackOverlayHost({ isMainTabs }) {
+    const insets = useSafeAreaInsets();
+    const { celebration, clearCelebration } = useGamification();
+    const {
+      currentToast,
+      dismissToast,
+      currentSnackbar,
+      dismissSnackbar,
+      currentBanner,
+      dismissBanner,
+      currentPopup,
+      dismissPopup,
+    } = useFeedback();
+
+    const bottomToastOffset = isMainTabs
+      ? 74 + Math.max(insets.bottom, Platform.OS === 'ios' ? 12 : 8)
+      : Math.max(insets.bottom, 16) + 12;
+
+    return (
+      <>
+        <CelebrationToast data={celebration} onDismiss={clearCelebration} />
+        <ActionToast
+          toast={currentToast}
+          onDismiss={dismissToast}
+          bottomOffset={bottomToastOffset}
+        />
+        <ModernSnackbar
+          snackbar={currentSnackbar}
+          onDismiss={dismissSnackbar}
+          bottomOffset={bottomToastOffset}
+        />
+        <ModernBanner banner={currentBanner} onDismiss={dismissBanner} sticky />
+        <ModernPopup popup={currentPopup} onDismiss={dismissPopup} />
+      </>
+    );
+  }
+);
+
+const NotificationPanelHost: React.FC = React.memo(function NotificationPanelHost() {
+  const { toggleBookmark } = useLearningActions();
+  const { showSnackbar } = useFeedbackActions();
+  const { openModal } = useModalActions();
+
+  const handleBookmarkCourse = useCallback(
+    (courseId: string) => {
+      toggleBookmark(courseId);
+      showSnackbar({
+        message: 'Course saved to Bookmarks',
+        actionLabel: 'Undo',
+        onAction: () => toggleBookmark(courseId),
+        type: 'success',
+      });
+    },
+    [toggleBookmark, showSnackbar]
+  );
+
+  const handleOpenNotifications = useCallback(() => openModal('notifications'), [openModal]);
+
+  return (
+    <IosActionNotificationPanel
+      onNavigateToCourse={navigateToCourse}
+      onBookmarkCourse={handleBookmarkCourse}
+      onOpenNotifications={handleOpenNotifications}
+    />
+  );
+});
+
+const MainAppContent: React.FC = () => {
+  const { colors, isDark } = useTheme();
   const { user, isAuthenticated } = useAuth();
-  const { celebration, clearCelebration } = useGamification();
-  const { activeVideo, playerMode } = useYouTube();
-  const { openModal } = useModal();
-  const {
-    currentToast,
-    dismissToast,
-    showToast,
-    currentSnackbar,
-    dismissSnackbar,
-    showSnackbar,
-    currentBanner,
-    dismissBanner,
-    currentPopup,
-    dismissPopup,
-  } = useFeedback();
+  const { showToast } = useFeedbackActions();
 
   const [currentRouteName, setCurrentRouteName] = useState<keyof RootStackParamList>('MainTabs');
-  const [tabBarWidth, setTabBarWidth] = useState(0);
   const updateTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const hasCheckedUpdateRef = useRef<boolean>(false);
 
@@ -236,7 +461,7 @@ const MainAppContent: React.FC = () => {
 
   const handleRouteChange = useCallback(
     ({ routeName }: { routeName: keyof RootStackParamList; activeTab: RootTab }) => {
-      setCurrentRouteName(routeName);
+      setCurrentRouteName((prev) => (prev === routeName ? prev : routeName));
       TelemetryService.addBreadcrumb({
         category: 'navigation',
         message: `Navigated to ${routeName}`,
@@ -246,134 +471,7 @@ const MainAppContent: React.FC = () => {
     []
   );
 
-  const inProgressCount = Object.values(userProgress).filter((p) => !p.isCompleted).length;
-
-  const tabItems: {
-    id: RootTab;
-    label: string;
-    icon: string;
-    iconOutline: string;
-    badgeCount?: number;
-    isLiveBadge?: boolean;
-  }[] = [
-    { id: 'Home', label: t('tabHome'), icon: 'home', iconOutline: 'home-outline' },
-    { id: 'Courses', label: t('tabCourses'), icon: 'compass', iconOutline: 'compass-outline' },
-    {
-      id: 'MyLearning',
-      label: t('tabMyCourses'),
-      icon: 'book',
-      iconOutline: 'book-outline',
-      badgeCount: inProgressCount,
-    },
-    {
-      id: 'Workshops',
-      label: t('tabLiveClass'),
-      icon: 'videocam',
-      iconOutline: 'videocam-outline',
-      isLiveBadge: hasActiveLiveWorkshop,
-    },
-    { id: 'Profile', label: t('tabProfile'), icon: 'person', iconOutline: 'person-outline' },
-  ];
-
-  const renderTabBar = useCallback(
-    (props: BottomTabBarProps) => {
-      const currentTab = (props.state.routes[props.state.index]?.name as RootTab) || 'Home';
-      return (
-        <View
-          style={[
-            styles.tabBar,
-            {
-              backgroundColor: colors.tabBarBg,
-              borderTopColor: colors.tabBarBorder,
-              shadowColor: colors.cardShadow,
-              paddingBottom: Math.max(insets.bottom, Platform.OS === 'ios' ? 12 : 8),
-            },
-          ]}
-        >
-          <View
-            style={styles.tabBarInner}
-            onLayout={(e) => {
-              const width = e.nativeEvent.layout.width;
-              if (width > 0 && width !== tabBarWidth) {
-                setTabBarWidth(width);
-              }
-            }}
-          >
-            <SlidingTabBarIndicator
-              activeIndex={tabItems.findIndex((item) => item.id === currentTab)}
-              tabCount={tabItems.length}
-              containerWidth={tabBarWidth}
-              isDark={isDark}
-              accentColor={colors.accent}
-            />
-            {tabItems.map((tab) => {
-              const isActive = currentTab === tab.id;
-              return (
-                <Pressable
-                  key={tab.id}
-                  style={styles.tabButton}
-                  onPress={() => {
-                    triggerHaptic('selection');
-                    LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
-                    props.navigation.navigate(tab.id);
-                  }}
-                  android_ripple={{
-                    color: isDark ? 'rgba(255, 255, 255, 0.14)' : 'rgba(16, 47, 83, 0.08)',
-                    borderless: true,
-                    radius: 32,
-                  }}
-                  accessibilityRole="tab"
-                  accessibilityState={{ selected: isActive }}
-                  accessibilityLabel={tab.label}
-                >
-                  <View style={styles.tabPillIndicator}>
-                    <AnimatedTabIcon
-                      isActive={isActive}
-                      name={isActive ? tab.icon : tab.iconOutline}
-                      size={21}
-                      color={isActive ? colors.tabActive : colors.tabInactive}
-                    />
-                    {tab.isLiveBadge ? (
-                      <View style={styles.tabLivePill}>
-                        <View style={styles.tabLiveDot} />
-                        <Text style={styles.tabLiveText}>LIVE</Text>
-                      </View>
-                    ) : tab.badgeCount && tab.badgeCount > 0 ? (
-                      <View style={[styles.tabBadge, { backgroundColor: colors.accent }]}>
-                        <Text style={[styles.tabBadgeText, { color: colors.onAccent }]}>
-                          {tab.badgeCount}
-                        </Text>
-                      </View>
-                    ) : null}
-                  </View>
-                  <View style={styles.tabLabelContainer}>
-                    <Text
-                      style={[
-                        styles.tabButtonLabel,
-                        {
-                          color: isActive ? colors.tabActive : colors.tabInactive,
-                          fontWeight: isActive ? '700' : '500',
-                        },
-                      ]}
-                      numberOfLines={1}
-                    >
-                      {tab.label}
-                    </Text>
-                  </View>
-                </Pressable>
-              );
-            })}
-          </View>
-        </View>
-      );
-    },
-    [colors, insets.bottom, isDark, tabBarWidth, tabItems]
-  );
-
   const isMainTabs = currentRouteName === 'MainTabs';
-  const bottomToastOffset = isMainTabs
-    ? 74 + Math.max(insets.bottom, Platform.OS === 'ios' ? 12 : 8)
-    : Math.max(insets.bottom, 16) + 12;
 
   return (
     <SafeAreaView
@@ -383,16 +481,10 @@ const MainAppContent: React.FC = () => {
       <StatusBar style={isDark ? 'light' : 'dark'} />
 
       <View style={styles.screenContainer}>
-        <AppNavigator renderTabBar={renderTabBar} onRouteChange={handleRouteChange} />
+        <AppNavigator renderTabBar={renderBottomTabBar} onRouteChange={handleRouteChange} />
       </View>
 
-      <YouTubeMiniPlayer
-        bottomOffset={
-          isMainTabs
-            ? 64 + Math.max(insets.bottom, Platform.OS === 'ios' ? 12 : 8)
-            : Math.max(insets.bottom, 16)
-        }
-      />
+      <CrmAndMiniPlayerHost currentRouteName={currentRouteName} />
 
       <AppModalHost
         onNavigateTab={navigateToTab}
@@ -400,42 +492,9 @@ const MainAppContent: React.FC = () => {
         onOpenYouTube={openYouTubeVideos}
       />
 
-      {(isMainTabs || currentRouteName === 'CourseDetail') && (
-        <FloatingCrmWidget
-          bottomOffset={
-            currentRouteName === 'CourseDetail'
-              ? 84 + Math.max(insets.bottom, Platform.OS === 'ios' ? 12 : 8)
-              : (playerMode === 'mini' && activeVideo !== null ? 134 : 68) +
-                Math.max(insets.bottom, Platform.OS === 'ios' ? 12 : 8)
-          }
-          inquiryType={currentRouteName === 'CourseDetail' ? 'course' : 'general'}
-          onOpenFullModal={() => openModal('support')}
-        />
-      )}
+      <FeedbackOverlayHost isMainTabs={isMainTabs} />
 
-      <CelebrationToast data={celebration} onDismiss={clearCelebration} />
-      <ActionToast toast={currentToast} onDismiss={dismissToast} bottomOffset={bottomToastOffset} />
-      <ModernSnackbar
-        snackbar={currentSnackbar}
-        onDismiss={dismissSnackbar}
-        bottomOffset={bottomToastOffset}
-      />
-      <ModernBanner banner={currentBanner} onDismiss={dismissBanner} sticky />
-      <ModernPopup popup={currentPopup} onDismiss={dismissPopup} />
-
-      <IosActionNotificationPanel
-        onNavigateToCourse={navigateToCourse}
-        onBookmarkCourse={(courseId) => {
-          toggleBookmark(courseId);
-          showSnackbar({
-            message: 'Course saved to Bookmarks',
-            actionLabel: 'Undo',
-            onAction: () => toggleBookmark(courseId),
-            type: 'success',
-          });
-        }}
-        onOpenNotifications={() => openModal('notifications')}
-      />
+      <NotificationPanelHost />
     </SafeAreaView>
   );
 };

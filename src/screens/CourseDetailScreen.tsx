@@ -432,7 +432,7 @@ export const CourseDetailScreen: React.FC<CourseDetailScreenProps> = ({
           { paddingBottom: Math.max(insets.bottom, 12) + 100 },
         ]}
         onScroll={handleScroll}
-        scrollEventThrottle={16}
+        scrollEventThrottle={64}
       >
         {/* Decomposed Hero Section */}
         <CourseDetailHero

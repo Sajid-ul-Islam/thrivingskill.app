@@ -1,4 +1,12 @@
-import React, { createContext, useContext, useState, useEffect, useRef } from 'react';
+import React, {
+  createContext,
+  useContext,
+  useState,
+  useEffect,
+  useRef,
+  useCallback,
+  useMemo,
+} from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useAuth } from './AuthContext';
 import { useNetwork } from './NetworkContext';
@@ -529,28 +537,91 @@ export const GamificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
     return true;
   };
 
-  const weeklyActivity = computeWeeklyActivity(state.dailyHistory);
-
-  return (
-    <GamificationContext.Provider
-      value={{
-        ...state,
-        celebration,
-        weeklyActivity,
-        recordStudyTime,
-        unlockBadge,
-        setDailyGoal,
-        addXP,
-        incrementStreak,
-        triggerCelebration,
-        clearCelebration,
-        setPreferredStudyHour,
-        useStreakFreeze,
-      }}
-    >
-      {children}
-    </GamificationContext.Provider>
+  const weeklyActivity = useMemo(
+    () => computeWeeklyActivity(state.dailyHistory),
+    [state.dailyHistory]
   );
+
+  const actionsRef = useRef({
+    recordStudyTime,
+    unlockBadge,
+    setDailyGoal,
+    addXP,
+    incrementStreak,
+    triggerCelebration,
+    clearCelebration,
+    setPreferredStudyHour,
+    useStreakFreeze,
+  });
+  actionsRef.current = {
+    recordStudyTime,
+    unlockBadge,
+    setDailyGoal,
+    addXP,
+    incrementStreak,
+    triggerCelebration,
+    clearCelebration,
+    setPreferredStudyHour,
+    useStreakFreeze,
+  };
+
+  const stableRecordStudyTime = useCallback(
+    (minutes: number) => actionsRef.current.recordStudyTime(minutes),
+    []
+  );
+  const stableUnlockBadge = useCallback(
+    (badgeId: string) => actionsRef.current.unlockBadge(badgeId),
+    []
+  );
+  const stableSetDailyGoal = useCallback(
+    (minutes: number) => actionsRef.current.setDailyGoal(minutes),
+    []
+  );
+  const stableAddXP = useCallback((amount: number) => actionsRef.current.addXP(amount), []);
+  const stableIncrementStreak = useCallback(() => actionsRef.current.incrementStreak(), []);
+  const stableTriggerCelebration = useCallback(
+    (event: CelebrationEvent) => actionsRef.current.triggerCelebration(event),
+    []
+  );
+  const stableClearCelebration = useCallback(() => actionsRef.current.clearCelebration(), []);
+  const stableSetPreferredStudyHour = useCallback(
+    (hour: number) => actionsRef.current.setPreferredStudyHour(hour),
+    []
+  );
+  const stableUseStreakFreeze = useCallback(() => actionsRef.current.useStreakFreeze(), []);
+
+  const value = useMemo<GamificationContextType>(
+    () => ({
+      ...state,
+      celebration,
+      weeklyActivity,
+      recordStudyTime: stableRecordStudyTime,
+      unlockBadge: stableUnlockBadge,
+      setDailyGoal: stableSetDailyGoal,
+      addXP: stableAddXP,
+      incrementStreak: stableIncrementStreak,
+      triggerCelebration: stableTriggerCelebration,
+      clearCelebration: stableClearCelebration,
+      setPreferredStudyHour: stableSetPreferredStudyHour,
+      useStreakFreeze: stableUseStreakFreeze,
+    }),
+    [
+      state,
+      celebration,
+      weeklyActivity,
+      stableRecordStudyTime,
+      stableUnlockBadge,
+      stableSetDailyGoal,
+      stableAddXP,
+      stableIncrementStreak,
+      stableTriggerCelebration,
+      stableClearCelebration,
+      stableSetPreferredStudyHour,
+      stableUseStreakFreeze,
+    ]
+  );
+
+  return <GamificationContext.Provider value={value}>{children}</GamificationContext.Provider>;
 };
 
 export const useGamification = () => {

@@ -1,4 +1,12 @@
-import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import React, {
+  createContext,
+  useContext,
+  useState,
+  useEffect,
+  useCallback,
+  useMemo,
+  useRef,
+} from 'react';
 import { YouTubeVideo, YOUTUBE_VIDEOS } from '../data/youtubeVideos';
 import {
   syncLatestYouTubeVideos,
@@ -78,11 +86,14 @@ export const YouTubeProvider: React.FC<{ children: React.ReactNode }> = ({ child
     setPlayerMode('mini');
   }, []);
 
+  const activeVideoRef = useRef<YouTubeVideo | null>(activeVideo);
+  activeVideoRef.current = activeVideo;
+
   const maximizePlayer = useCallback(() => {
-    if (activeVideo) {
+    if (activeVideoRef.current) {
       setPlayerMode('modal');
     }
-  }, [activeVideo]);
+  }, []);
 
   const closePlayer = useCallback(() => {
     setPlayerMode('closed');
@@ -99,38 +110,52 @@ export const YouTubeProvider: React.FC<{ children: React.ReactNode }> = ({ child
     });
   }, []);
 
-  const isSaved = useCallback(
-    (videoId: string) => {
-      return savedVideoIds.includes(videoId);
-    },
-    [savedVideoIds]
-  );
+  const savedVideoIdSet = useMemo(() => new Set(savedVideoIds), [savedVideoIds]);
+
+  const isSaved = useCallback((videoId: string) => savedVideoIdSet.has(videoId), [savedVideoIdSet]);
 
   // Derive saved videos list
-  const savedVideos = videos.filter((v) => savedVideoIds.includes(v.id));
-
-  return (
-    <YouTubeContext.Provider
-      value={{
-        videos,
-        activeVideo,
-        lastWatchedVideo,
-        playerMode,
-        savedVideoIds,
-        savedVideos,
-        isLoading,
-        playVideo,
-        minimizePlayer,
-        maximizePlayer,
-        closePlayer,
-        toggleSaveVideo,
-        isSaved,
-        refreshVideos,
-      }}
-    >
-      {children}
-    </YouTubeContext.Provider>
+  const savedVideos = useMemo(
+    () => videos.filter((v) => savedVideoIdSet.has(v.id)),
+    [videos, savedVideoIdSet]
   );
+
+  const value = useMemo<YouTubeContextType>(
+    () => ({
+      videos,
+      activeVideo,
+      lastWatchedVideo,
+      playerMode,
+      savedVideoIds,
+      savedVideos,
+      isLoading,
+      playVideo,
+      minimizePlayer,
+      maximizePlayer,
+      closePlayer,
+      toggleSaveVideo,
+      isSaved,
+      refreshVideos,
+    }),
+    [
+      videos,
+      activeVideo,
+      lastWatchedVideo,
+      playerMode,
+      savedVideoIds,
+      savedVideos,
+      isLoading,
+      playVideo,
+      minimizePlayer,
+      maximizePlayer,
+      closePlayer,
+      toggleSaveVideo,
+      isSaved,
+      refreshVideos,
+    ]
+  );
+
+  return <YouTubeContext.Provider value={value}>{children}</YouTubeContext.Provider>;
 };
 
 export const useYouTube = (): YouTubeContextType => {

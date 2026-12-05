@@ -1,22 +1,22 @@
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef, useEffect, useCallback } from 'react';
 import { SpringPressable } from './SpringPressable';
 import {
   View,
   Text,
   Image,
   Platform,
-  LayoutAnimation,
   StyleSheet,
   TouchableOpacity,
   FlatList,
   NativeSyntheticEvent,
   NativeScrollEvent,
-  AccessibilityInfo,
   useWindowDimensions,
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useTheme } from '../../context/ThemeContext';
+import { useReducedMotion } from '../../hooks/useReducedMotion';
+import { useAppActive } from '../../hooks/useAppActive';
 import { triggerHaptic } from '../../utils/haptics';
 import { shape } from '../../theme/shapes';
 import { useResponsive } from '../../theme/responsive';
@@ -40,6 +40,7 @@ interface HeroCarouselProps {
   slides?: CarouselSlide[];
   onSelectSlide: (slide: CarouselSlide) => void;
   onOpenSubscription?: () => void;
+  isFocused?: boolean;
 }
 
 const SLIDES: CarouselSlide[] = [
@@ -116,18 +117,20 @@ const SLIDES: CarouselSlide[] = [
   },
 ];
 
-export const HeroCarousel: React.FC<HeroCarouselProps> = ({
+export const HeroCarousel: React.FC<HeroCarouselProps> = React.memo(function HeroCarousel({
   slides: propSlides,
   onSelectSlide,
-}) => {
+  isFocused = true,
+}) {
   const { colors } = useTheme();
   const { width: windowWidth } = useWindowDimensions();
   const { isTablet, width: screenWidth } = useResponsive();
+  const isReduceMotion = useReducedMotion();
+  const isAppActive = useAppActive();
   const cardWidth = Math.min(Math.max(280, (windowWidth || screenWidth) - 32), 880);
   const slides = propSlides && propSlides.length > 0 ? propSlides : SLIDES;
 
   const [activeIndex, setActiveIndex] = useState(0);
-  const [isReduceMotion, setIsReduceMotion] = useState(false);
   const [isManualPaused, setIsManualPaused] = useState(false);
   const [imageErrors, setImageErrors] = useState<Record<string, boolean>>({});
 
@@ -135,42 +138,7 @@ export const HeroCarousel: React.FC<HeroCarouselProps> = ({
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const restartTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  // Observe accessibility reduced motion setting
-  useEffect(() => {
-    let mounted = true;
-    AccessibilityInfo.isReduceMotionEnabled()
-      .then((reduce) => {
-        if (mounted) setIsReduceMotion(Boolean(reduce));
-      })
-      .catch(() => {});
-
-    const sub = AccessibilityInfo.addEventListener?.('reduceMotionChanged', (reduce) => {
-      if (mounted) setIsReduceMotion(Boolean(reduce));
-    });
-
-    return () => {
-      mounted = false;
-      if (sub && typeof sub.remove === 'function') sub.remove();
-    };
-  }, []);
-
-  const startAutoScroll = () => {
-    stopAutoScroll();
-    if (isReduceMotion || isManualPaused || slides.length <= 1) return; // Suppress auto movement if user requested reduced motion, manually paused, or single slide
-    timerRef.current = setInterval(() => {
-      setActiveIndex((prev) => {
-        const nextIndex = (prev + 1) % slides.length;
-        LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
-        flatListRef.current?.scrollToOffset({
-          offset: nextIndex * (cardWidth + 12),
-          animated: true,
-        });
-        return nextIndex;
-      });
-    }, 6000);
-  };
-
-  const stopAutoScroll = () => {
+  const stopAutoScroll = useCallback(() => {
     if (timerRef.current) {
       clearInterval(timerRef.current);
       timerRef.current = null;
@@ -179,47 +147,71 @@ export const HeroCarousel: React.FC<HeroCarouselProps> = ({
       clearTimeout(restartTimerRef.current);
       restartTimerRef.current = null;
     }
-  };
+  }, []);
 
-  const toggleManualPause = () => {
+  const startAutoScroll = useCallback(() => {
+    stopAutoScroll();
+    if (!isFocused || !isAppActive || isReduceMotion || isManualPaused || slides.length <= 1) {
+      return;
+    }
+    timerRef.current = setInterval(() => {
+      setActiveIndex((prev) => {
+        const nextIndex = (prev + 1) % slides.length;
+        flatListRef.current?.scrollToOffset({
+          offset: nextIndex * (cardWidth + 12),
+          animated: true,
+        });
+        return nextIndex;
+      });
+    }, 6000);
+  }, [
+    stopAutoScroll,
+    isFocused,
+    isAppActive,
+    isReduceMotion,
+    isManualPaused,
+    slides.length,
+    cardWidth,
+  ]);
+
+  const toggleManualPause = useCallback(() => {
     setIsManualPaused((prev) => {
       const next = !prev;
       if (next) {
         stopAutoScroll();
-      } else {
-        startAutoScroll();
       }
       return next;
     });
-  };
+  }, [stopAutoScroll]);
 
-  const handleUserTouchStart = () => {
+  const handleUserTouchStart = useCallback(() => {
     stopAutoScroll();
-  };
+  }, [stopAutoScroll]);
 
-  const handleUserTouchEnd = () => {
-    if (isManualPaused) return;
-    // Generous 7-second cooldown after user touch before gently resuming
+  const handleUserTouchEnd = useCallback(() => {
+    if (isManualPaused || !isFocused || !isAppActive || isReduceMotion) return;
     if (restartTimerRef.current) clearTimeout(restartTimerRef.current);
     restartTimerRef.current = setTimeout(() => {
       startAutoScroll();
     }, 7000);
-  };
+  }, [isManualPaused, isFocused, isAppActive, isReduceMotion, startAutoScroll]);
 
   useEffect(() => {
     startAutoScroll();
     return () => stopAutoScroll();
-  }, [isReduceMotion, isManualPaused, slides.length]);
+  }, [startAutoScroll, stopAutoScroll]);
 
-  const handleScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
-    const offsetX = e.nativeEvent.contentOffset.x;
-    const denom = cardWidth + 12;
-    const index = denom > 0 ? Math.round(offsetX / denom) : 0;
-    if (index !== activeIndex && index >= 0 && index < slides.length) {
-      LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
-      setActiveIndex(index);
-    }
-  };
+  const handleScroll = useCallback(
+    (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+      const offsetX = e.nativeEvent.contentOffset.x;
+      const denom = cardWidth + 12;
+      const index = denom > 0 ? Math.round(offsetX / denom) : 0;
+      if (index >= 0 && index < slides.length) {
+        setActiveIndex((prev) => (prev === index ? prev : index));
+      }
+    },
+    [cardWidth, slides.length]
+  );
 
   const renderItem = ({ item }: { item: CarouselSlide }) => {
     const hasImage = Boolean(item.imageUrl && !imageErrors[item.id]);
@@ -316,7 +308,7 @@ export const HeroCarousel: React.FC<HeroCarouselProps> = ({
         pagingEnabled
         showsHorizontalScrollIndicator={false}
         onScroll={handleScroll}
-        scrollEventThrottle={16}
+        scrollEventThrottle={64}
         onTouchStart={handleUserTouchStart}
         onTouchEnd={handleUserTouchEnd}
         onScrollBeginDrag={handleUserTouchStart}
@@ -354,7 +346,7 @@ export const HeroCarousel: React.FC<HeroCarouselProps> = ({
       </View>
     </View>
   );
-};
+});
 
 const styles = StyleSheet.create({
   container: {

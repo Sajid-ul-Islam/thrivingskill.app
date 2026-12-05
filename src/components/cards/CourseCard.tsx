@@ -5,10 +5,12 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { Course } from '../../types';
 import { useTheme } from '../../context/ThemeContext';
 import { useLanguage } from '../../context/LanguageContext';
-import { useLearning } from '../../context/LearningContext';
-import { useFeedback } from '../../context/FeedbackContext';
+import { useLearningActions } from '../../context/LearningContext';
+import { useFeedbackActions } from '../../context/FeedbackContext';
 import { getSafeImageSource } from '../../utils/imageUtils';
 import { triggerHaptic } from '../../utils/haptics';
+
+const FALLBACK_ICON = require('../../../assets/icon.png');
 
 export interface CourseCardProps {
   course: Course;
@@ -33,13 +35,8 @@ const CourseCardComponent: React.FC<CourseCardProps> = ({
 }) => {
   const { colors } = useTheme();
   const { isBangla } = useLanguage();
-  const {
-    isBookmarked: contextIsBookmarked,
-    toggleBookmark,
-    getCourseProgressPercentage,
-    userProgress,
-  } = useLearning();
-  const { showToast } = useFeedback();
+  const { toggleBookmark } = useLearningActions();
+  const { showToast } = useFeedbackActions();
 
   const [thumbError, setThumbError] = React.useState(false);
 
@@ -47,22 +44,17 @@ const CourseCardComponent: React.FC<CourseCardProps> = ({
     setThumbError(false);
   }, [course.thumbnail]);
 
-  const fallbackIcon = require('../../../assets/icon.png');
-  const safeSource = getSafeImageSource(course.thumbnail, fallbackIcon);
+  const safeSource = getSafeImageSource(course.thumbnail, FALLBACK_ICON);
   const imageSource =
     thumbError || !course.thumbnail
-      ? fallbackIcon
+      ? FALLBACK_ICON
       : typeof safeSource === 'object' && safeSource !== null && 'uri' in safeSource
         ? { ...safeSource, cache: 'force-cache' as const }
         : safeSource;
 
-  const bookmarked =
-    propIsBookmarked !== undefined ? propIsBookmarked : contextIsBookmarked(course.id);
-  const isEnrolled = propIsEnrolled !== undefined ? propIsEnrolled : !!userProgress[course.id];
-  const progressPercent =
-    propProgressPercent !== undefined
-      ? propProgressPercent
-      : getCourseProgressPercentage(course.id);
+  const bookmarked = propIsBookmarked ?? false;
+  const isEnrolled = propIsEnrolled ?? false;
+  const progressPercent = propProgressPercent ?? 0;
 
   const handleToggleBookmark = () => {
     const wasBookmarked = bookmarked;
