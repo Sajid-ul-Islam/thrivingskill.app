@@ -52,6 +52,21 @@ const REQUEST_TIMEOUT_MS = Number(process.env.STAGING_TIMEOUT_MS || 45000);
 const IS_PRODUCTION_TARGET = /^https?:\/\/(www\.)?thrivingskill\.com$/i.test(BASE_URL);
 
 const results = [];
+const diagnostics = {
+  wafBlockedPaths: new Set(),
+  missingTestCredentials: false,
+};
+
+function normalizeDiagnosticPath(urlPath) {
+  if (!urlPath.startsWith('http')) {
+    return urlPath.split('?')[0];
+  }
+  try {
+    return new URL(urlPath).pathname;
+  } catch {
+    return urlPath.split('?')[0];
+  }
+}
 
 function record(layer, name, status, detail) {
   const icon = status === 'PASS' ? '✅' : status === 'WARN' ? '⚠️' : status === 'SKIP' ? '⏭️' : '❌';
@@ -85,6 +100,11 @@ async function httpJson(urlPath, options = {}) {
         json = JSON.parse(text);
       } catch {
         json = null;
+      }
+      const cfMitigated = res.headers?.get?.('cf-mitigated');
+      const isWpRestJson = Boolean(json && typeof json.code === 'string');
+      if (res.status === 403 && (!isWpRestJson || cfMitigated)) {
+        diagnostics.wafBlockedPaths.add(normalizeDiagnosticPath(urlPath));
       }
       if ((res.status === 522 || res.status === 524) && attempt < maxAttempts) {
         await new Promise((r) => setTimeout(r, 750));
@@ -500,6 +520,7 @@ async function runCourseE2EJourney(discoveredRoutes, lpCourses, feedCourses = []
   const password = process.env.STAGING_TEST_PASSWORD;
 
   if (!username || !password) {
+    diagnostics.missingTestCredentials = true;
     record(
       'E2E Journey',
       'Authenticated Learner Course Workflow',
@@ -1039,6 +1060,38 @@ async function main() {
   console.log('\n==============================================================');
   console.log(`  LAYER 2 SUMMARY: ${passed} PASS | ${warned} WARN | ${skipped} SKIP | ${failed} FAIL`);
   console.log('==============================================================\n');
+
+  if (diagnostics.wafBlockedPaths.size > 0 || diagnostics.missingTestCredentials) {
+    console.log('--------------------------------------------------------------');
+    console.log('  DIAGNOSTICS & CI UNBLOCK GUIDANCE');
+    console.log('--------------------------------------------------------------');
+
+    if (diagnostics.wafBlockedPaths.size > 0) {
+      const samplePaths = Array.from(diagnostics.wafBlockedPaths).slice(0, 6);
+      console.log('• Edge WAF HTTP 403 detected (non-WordPress REST response) on:');
+      for (const p of samplePaths) {
+        console.log(`    - ${p}`);
+      }
+      console.log('  Action (Cloudflare WAF Custom Rule / Skip Rule on target host):');
+      console.log('    Allowlist / skip Bot Fight & Managed WAF challenges for REST API paths:');
+      console.log('      - /wp-json/');
+      console.log('      - /wp-json/thrivingskill/v1/*');
+      console.log('      - /wp-json/learnpress/v1/*');
+      console.log('      - /wp-json/wc/store/v1/*');
+    }
+
+    if (diagnostics.missingTestCredentials) {
+      console.log('• Missing Staging E2E test credentials (STAGING_TEST_USERNAME / STAGING_TEST_PASSWORD).');
+      console.log('  Action (GitHub Actions Repository or Staging Environment Secrets):');
+      console.log('    Configure the following secrets to enable authenticated --journey E2E:');
+      console.log('      - STAGING_TEST_USERNAME  (non-admin learner test account recommended)');
+      console.log('      - STAGING_TEST_PASSWORD  (password for the staging test account)');
+      console.log('      - STAGING_JOURNEY_COURSE_ID (optional: free or pre-enrolled staging course ID)');
+      console.log('    Note: Pass --allow-unauthenticated-skip for read-only companion parity checks.');
+    }
+
+    console.log('--------------------------------------------------------------\n');
+  }
 
   if (failed > 0) {
     process.exit(1);

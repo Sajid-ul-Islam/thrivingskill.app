@@ -131,7 +131,7 @@ export const matchesDepartment = (c: Course, deptId: string): boolean => {
   return false;
 };
 
-export const getIconForCategory = (slug: string = '', name: string = ''): CategoryDepartmentId => {
+const getIconForCategory = (slug: string = '', name: string = ''): CategoryDepartmentId => {
   const s = slug.toLowerCase();
   const n = name.toLowerCase();
 

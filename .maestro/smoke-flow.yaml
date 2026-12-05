@@ -1,4 +1,4 @@
-# Maestro E2E Smoke Flow (Launch -> Sign In -> Open Course -> Open Lesson)
+# Maestro E2E Smoke Flow (Launch -> Splash -> Sign In -> Browse Courses -> Course Detail -> Lesson Player -> Logout)
 # Run against a local preview/dev build using staging/test credentials:
 #   maestro test -e MAESTRO_TEST_EMAIL=<user> -e MAESTRO_TEST_PASSWORD=<pass> .maestro/smoke-flow.yaml
 appId: com.thrivingskill.app
@@ -6,65 +6,130 @@ appId: com.thrivingskill.app
 - launchApp:
     clearState: true
 
-# Dismiss onboarding if shown on first launch
-- runFlow:
-    when:
-      visible: "Skip"
-    commands:
-      - tapOn: "Skip"
+# 1. Dismiss BrandSplashScreen to reach the Sign In form
+- extendedWaitUntil:
+    visible: "Already have an account? Sign In|Sign In with Credentials"
+    timeout: 15000
 
-# 1. Navigate to Profile / Sign In and authenticate
 - runFlow:
     when:
-      visible: "Sign In"
+      visible: "Already have an account? Sign In"
     commands:
-      - tapOn: "Sign In"
+      - tapOn: "Already have an account? Sign In"
+
 - runFlow:
     when:
       notVisible: "e.g. user@thrivingskill.com or username"
     commands:
-      - tapOn: "Profile"
       - runFlow:
           when:
             visible: "Sign In"
           commands:
             - tapOn: "Sign In"
 
+# 2. Authenticate via AuthLoginForm using parameterized credentials
 - assertVisible: "e.g. user@thrivingskill.com or username"
 - tapOn: "e.g. user@thrivingskill.com or username"
 - inputText: "${MAESTRO_TEST_EMAIL}"
 - tapOn: "Enter your password"
 - inputText: "${MAESTRO_TEST_PASSWORD}"
 - hideKeyboard
-- tapOn:
-    text: "Sign In"
-    index: 1
+- tapOn: "Sign In with Credentials"
 
-# 2. Navigate to Courses catalog and open a course
-- tapOn: "Courses"
-- assertVisible: "Search"
+# 3. Wait for main bottom tab bar and browse All Courses
+- extendedWaitUntil:
+    visible: "All Courses"
+    timeout: 15000
+- tapOn: "All Courses"
+- assertVisible: "Search courses, Generative AI, Excel formulas..."
+
+# Wait for catalog course cards ("<title> by <instructor>") and open the first course
+- extendedWaitUntil:
+    visible: ".* by .*"
+    timeout: 15000
 - tapOn:
-    text: ".*"
-    index: 3
-    optional: true
+    text: ".* by .*"
+    index: 0
+
+# 4. Verify Course Detail curriculum and enter Lesson Player
+- extendedWaitUntil:
+    visible: "Curriculum.*"
+    timeout: 10000
+
+- runFlow:
+    when:
+      visible: "Resume Course"
+    commands:
+      - tapOn: "Resume Course"
+
+- runFlow:
+    when:
+      notVisible: "Study Helper"
+    commands:
+      - runFlow:
+          when:
+            visible: "Play Course (Admin)"
+          commands:
+            - tapOn: "Play Course (Admin)"
+
+- runFlow:
+    when:
+      notVisible: "Study Helper"
+    commands:
+      - runFlow:
+          when:
+            visible: "Preview"
+          commands:
+            - tapOn: "Preview"
+
+- runFlow:
+    when:
+      notVisible: "Study Helper"
+    commands:
+      - runFlow:
+          when:
+            visible: "Enroll for Free"
+          commands:
+            - tapOn: "Enroll for Free"
+            - runFlow:
+                when:
+                  visible: "Start Learning"
+                commands:
+                  - tapOn: "Start Learning"
+
+- runFlow:
+    when:
+      visible: "Study Helper"
+    commands:
+      - assertVisible: "Lectures"
+      - assertVisible: "Complete|Completed"
+
+# 5. Navigate back to MainTabs -> Profile and verify Logout flow
+- runFlow:
+    when:
+      visible: "Go back"
+    commands:
+      - tapOn: "Go back"
+- runFlow:
+    when:
+      visible: "Go back"
+    commands:
+      - tapOn: "Go back"
+
+- extendedWaitUntil:
+    visible: "Profile"
+    timeout: 10000
+- tapOn: "Profile"
+- assertVisible: "Executive Account"
+
 - scrollUntilVisible:
-    element: "Curriculum.*"
+    element: "Sign Out"
     direction: DOWN
     timeout: 10000
-    optional: true
+- tapOn: "Sign Out"
 
-# 3. Open Curriculum / first lesson in LessonPlayer
-- tapOn: "Curriculum.*"
-- runFlow:
-    when:
-      visible: "Start Learning"
-    commands:
-      - tapOn: "Start Learning"
-- runFlow:
-    when:
-      visible: "Preview"
-    commands:
-      - tapOn: "Preview"
-- assertVisible:
-    text: ".*Lesson.*|.*Module.*|.*Mark.*Complete.*"
-    optional: true
+- assertVisible: "Sign Out?"
+- tapOn: "Sign Out"
+- extendedWaitUntil:
+    visible: "Sign In with Credentials"
+    timeout: 10000

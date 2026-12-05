@@ -122,7 +122,14 @@
         }
       ],
       "./plugins/withOnDeviceAi",
-      "@sentry/react-native/expo",
+      [
+        "@sentry/react-native/expo",
+        {
+          "url": "https://sentry.io/",
+          "organization": "",
+          "project": ""
+        }
+      ],
       "expo-image"
     ],
     "extra": {

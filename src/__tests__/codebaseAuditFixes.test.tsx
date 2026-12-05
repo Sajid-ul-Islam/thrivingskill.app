@@ -17,6 +17,7 @@ import { CoursesService } from '../services/api/coursesService';
 import * as wordpressApi from '../services/wordpressApi';
 import { ProfileLearningAnalytics } from '../components/analytics/ProfileLearningAnalytics';
 import { lightColors } from '../theme/colors';
+import { APP_VERSION, APP_VERSION_CODE } from '../config/appVersion';
 
 jest.mock('expo-secure-store', () => {
   const store = new Map<string, string>();
@@ -52,6 +53,13 @@ jest.mock('react-native-svg', () => {
     Line: Stub,
   };
 });
+
+declare const __dirname: string;
+const nodeFs = require('fs') as { readFileSync: (filePath: string, encoding: string) => string };
+const nodePath = require('path') as {
+  resolve: (...segments: string[]) => string;
+  join: (...segments: string[]) => string;
+};
 
 describe('Full Codebase Audit Regression Fixes', () => {
   beforeEach(async () => {
@@ -335,5 +343,115 @@ describe('Full Codebase Audit Regression Fixes', () => {
     });
 
     await view.unmount();
+  });
+
+  it('Maestro smoke-flow.yaml uses parameterized credentials and aligns with actual UI labels and placeholders', () => {
+    const rootDir = nodePath.resolve(__dirname, '../..');
+    const smokeFlow = nodeFs.readFileSync(
+      nodePath.join(rootDir, '.maestro/smoke-flow.yaml'),
+      'utf8'
+    );
+    const splashSrc = nodeFs.readFileSync(
+      nodePath.join(rootDir, 'src/components/splash/BrandSplashScreen.tsx'),
+      'utf8'
+    );
+    const loginFormSrc = nodeFs.readFileSync(
+      nodePath.join(rootDir, 'src/components/modals/auth/AuthLoginForm.tsx'),
+      'utf8'
+    );
+    const translationsSrc = nodeFs.readFileSync(
+      nodePath.join(rootDir, 'src/i18n/translations.ts'),
+      'utf8'
+    );
+    const coursesHeaderSrc = nodeFs.readFileSync(
+      nodePath.join(rootDir, 'src/screens/courses/CoursesHeaderSections.tsx'),
+      'utf8'
+    );
+    const profilePrefsSrc = nodeFs.readFileSync(
+      nodePath.join(rootDir, 'src/components/profile/ProfilePreferencesSection.tsx'),
+      'utf8'
+    );
+    const headerSrc = nodeFs.readFileSync(
+      nodePath.join(rootDir, 'src/components/common/Header.tsx'),
+      'utf8'
+    );
+    const lessonActionSrc = nodeFs.readFileSync(
+      nodePath.join(rootDir, 'src/components/player/LessonActionBar.tsx'),
+      'utf8'
+    );
+
+    // Parameterized credentials only (never hardcode real passwords or tokens)
+    expect(smokeFlow).toContain('${MAESTRO_TEST_EMAIL}');
+    expect(smokeFlow).toContain('${MAESTRO_TEST_PASSWORD}');
+    expect(smokeFlow).not.toMatch(/inputText:\s*"[^$][^"]*"/);
+    expect(smokeFlow).not.toMatch(/Bearer\s+[A-Za-z0-9._-]+/);
+
+    // Splash, login form, tabs, course search, lesson player, and logout labels exist in source
+    expect(splashSrc).toContain('Already have an account? Sign In');
+    expect(smokeFlow).toContain('Already have an account? Sign In');
+
+    expect(loginFormSrc).toContain('e.g. user@thrivingskill.com or username');
+    expect(smokeFlow).toContain('e.g. user@thrivingskill.com or username');
+    expect(loginFormSrc).toContain('Enter your password');
+    expect(smokeFlow).toContain('Enter your password');
+    expect(loginFormSrc).toContain('Sign In with Credentials');
+    expect(smokeFlow).toContain('Sign In with Credentials');
+
+    expect(translationsSrc).toContain("tabCourses: 'All Courses'");
+    expect(smokeFlow).toContain('"All Courses"');
+    expect(translationsSrc).toContain("tabProfile: 'Profile'");
+    expect(smokeFlow).toContain('"Profile"');
+
+    expect(coursesHeaderSrc).toContain('Search courses, Generative AI, Excel formulas...');
+    expect(smokeFlow).toContain('Search courses, Generative AI, Excel formulas...');
+
+    expect(lessonActionSrc).toContain("'Study Helper'");
+    expect(smokeFlow).toContain('"Study Helper"');
+
+    expect(headerSrc).toContain('accessibilityLabel="Go back"');
+    expect(smokeFlow).toContain('"Go back"');
+
+    expect(profilePrefsSrc).toContain("'Sign Out'");
+    expect(profilePrefsSrc).toContain("'Sign Out?'");
+    expect(smokeFlow).toContain('"Sign Out"');
+    expect(smokeFlow).toContain('"Sign Out?"');
+  });
+
+  it('app.json and eas.json preserve required Expo, Sentry, version, and build profile invariants', () => {
+    const rootDir = nodePath.resolve(__dirname, '../..');
+    const appJson = JSON.parse(nodeFs.readFileSync(nodePath.join(rootDir, 'app.json'), 'utf8'));
+    const easJson = JSON.parse(nodeFs.readFileSync(nodePath.join(rootDir, 'eas.json'), 'utf8'));
+
+    expect(appJson.expo.scheme).toBe('thrivingskill');
+    expect(appJson.expo.ios.bundleIdentifier).toBe('com.thrivingskill.app');
+    expect(appJson.expo.android.package).toBe('com.thrivingskill.app');
+    expect(appJson.expo.android.allowBackup).toBe(false);
+    expect(appJson.expo.version).toBe(APP_VERSION);
+    expect(appJson.expo.android.versionCode).toBe(APP_VERSION_CODE);
+
+    const sentryPluginEntry = appJson.expo.plugins.find(
+      (entry: unknown) =>
+        entry === '@sentry/react-native/expo' ||
+        (Array.isArray(entry) && entry[0] === '@sentry/react-native/expo')
+    );
+    expect(sentryPluginEntry).toBeDefined();
+    expect(Array.isArray(sentryPluginEntry)).toBe(true);
+    const [, sentryProps] = sentryPluginEntry as [string, Record<string, unknown>];
+    expect(sentryProps.url).toBe('https://sentry.io/');
+    expect(Object.prototype.hasOwnProperty.call(sentryProps, 'organization')).toBe(true);
+    expect(Object.prototype.hasOwnProperty.call(sentryProps, 'project')).toBe(true);
+    expect(sentryProps.authToken).toBeUndefined();
+
+    // EAS profile invariants
+    expect(easJson.build.production.env.EXPO_PUBLIC_API_URL).toBe(
+      'https://thrivingskill.com/wp-json'
+    );
+    expect(easJson.build.production.env.EXPO_PUBLIC_SITE_URL).toBe('https://thrivingskill.com');
+    expect(easJson.build.production.env.EXPO_PUBLIC_DEFAULT_ENVIRONMENT).toBe('production');
+    expect(JSON.stringify(easJson.build.production)).not.toContain('staging.thrivingskill.com');
+    expect(JSON.stringify(easJson)).not.toContain('SENTRY_AUTH_TOKEN');
+
+    expect(easJson.build.preview.env.EXPO_PUBLIC_DEFAULT_ENVIRONMENT).toBe('staging');
+    expect(easJson.build.development.env.EXPO_PUBLIC_DEFAULT_ENVIRONMENT).toBe('staging');
   });
 });

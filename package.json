@@ -20,6 +20,7 @@
     "test:e2e:journey": "node scripts/test_layer2_staging_integration.js --journey",
     "version:check": "node scripts/sync_version.js --check",
     "version:sync": "node scripts/sync_version.js --write",
+    "release:check": "node scripts/check_release_readiness.js",
     "test:ci": "npm run version:check && npm run typecheck && npm run audit && npm run test:coverage && npm run test:structural",
     "audit": "node scripts/audit_app.js",
     "build:dry-run": "npx expo export --dump-sourcemap=false",
