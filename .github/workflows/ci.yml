@@ -73,15 +73,6 @@ jobs:
           composer install --working-dir=backend-plugin --no-interaction --no-progress
           backend-plugin/vendor/bin/phpunit -c backend-plugin/phpunit.xml.dist
 
-      - name: Package WordPress Companion Plugin ZIP
-        run: python3 scripts/package_plugin.py
-
-      - name: Upload WordPress Plugin Artifact
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        with:
-          name: ts-mobile-bridge-plugin
-          path: backend-plugin/ts-mobile-bridge.zip
-
       - name: Run Jest Unit & Component Tests with Coverage (Offline)
         env:
           CI: 'true'
@@ -164,6 +155,15 @@ jobs:
 
       - name: Validate Expo Config & Metro Bundle Export Dry-Run
         run: npm run build:dry-run
+
+      - name: Package WordPress Companion Plugin ZIP
+        run: python3 scripts/package_plugin.py
+
+      - name: Upload WordPress Plugin Artifact
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: ts-mobile-bridge-plugin
+          path: backend-plugin/ts-mobile-bridge.zip
 
   wp-integration:
     name: WordPress + LearnPress + WooCommerce Integration Tests
