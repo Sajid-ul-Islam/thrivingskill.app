@@ -562,27 +562,6 @@ const styles = StyleSheet.create({
     color: '#64748B',
     fontFamily: Platform.OS === 'ios' ? 'Menlo' : 'monospace',
   },
-  settingItem: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingVertical: 6,
-  },
-  settingItemText: {
-    flex: 1,
-    paddingRight: 12,
-  },
-  settingItemTitle: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: '#F8FAFC',
-  },
-  settingItemDesc: {
-    fontSize: 11,
-    color: '#94A3B8',
-    marginTop: 2,
-    lineHeight: 15,
-  },
   actionBtn: {
     backgroundColor: '#E34234',
     borderRadius: 12,

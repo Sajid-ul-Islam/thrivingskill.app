@@ -26,11 +26,6 @@ interface ProfilePreferencesSectionProps {
   subscriptionTier: 'starter' | 'pro' | 'enterprise';
   onOpenSubscription: () => void;
   onOpenOrders: () => void;
-  enrolledCount: number;
-  completedCount: number;
-  certificatesCount: number;
-  onNavigateTab: (tab: any) => void;
-  badges: GamificationBadge[];
   onOpenFlashcards: () => void;
   onOpenOfflineDeck: () => void;
   onOpenLocalSearch: () => void;
@@ -48,7 +43,6 @@ interface ProfilePreferencesSectionProps {
   onOpenBlog: () => void;
   onOpenStorage: () => void;
   onOpenEbook?: () => void;
-  onOpenServices?: () => void;
   onOpenInstructors?: () => void;
   pendingSyncCount: number;
   serverEnvironment?: 'production' | 'staging';
@@ -73,11 +67,6 @@ export const ProfilePreferencesSection: React.FC<ProfilePreferencesSectionProps>
   subscriptionTier,
   onOpenSubscription,
   onOpenOrders,
-  enrolledCount,
-  completedCount,
-  certificatesCount,
-  onNavigateTab,
-  badges,
   onOpenFlashcards,
   onOpenOfflineDeck,
   onOpenLocalSearch,
@@ -95,7 +84,6 @@ export const ProfilePreferencesSection: React.FC<ProfilePreferencesSectionProps>
   onOpenBlog,
   onOpenStorage,
   onOpenEbook,
-  onOpenServices,
   onOpenInstructors,
   pendingSyncCount,
   serverEnvironment = 'production',
@@ -1244,57 +1232,6 @@ const styles = StyleSheet.create({
   },
   invoiceBtnText: {
     fontSize: 12,
-    fontWeight: '700',
-  },
-  statsRow: {
-    flexDirection: 'row',
-    paddingHorizontal: 16,
-    gap: 12,
-    marginBottom: 16,
-  },
-  statBox: {
-    flex: 1,
-    alignItems: 'center',
-    paddingVertical: 14,
-    paddingHorizontal: 6,
-    borderRadius: 14,
-    borderWidth: 1,
-  },
-  statVal: {
-    fontSize: 20,
-    fontWeight: '800',
-  },
-  statLbl: {
-    fontSize: 11,
-    marginTop: 2,
-  },
-  badgesScroll: {
-    paddingRight: 16,
-    gap: 12,
-  },
-  badgeCard: {
-    width: 120,
-    padding: 12,
-    borderRadius: 16,
-    borderWidth: 1.5,
-    alignItems: 'center',
-    gap: 6,
-  },
-  badgeIconBox: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 4,
-  },
-  badgeTitle: {
-    fontSize: 11,
-    fontWeight: '700',
-    textAlign: 'center',
-  },
-  badgeStatus: {
-    fontSize: 10,
     fontWeight: '700',
   },
   corporateCard: {

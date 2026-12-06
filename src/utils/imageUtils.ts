@@ -17,7 +17,7 @@ export type SafeImageSource =
  * Authentic bundled team & faculty assets from assets/team/
  * Matches canonical instructors, founders, and leaders from https://thrivingskill.com
  */
-export const INSTRUCTOR_LOCAL_AVATARS: Record<string, SafeImageSource> = {
+const INSTRUCTOR_LOCAL_AVATARS: Record<string, SafeImageSource> = {
   // Founders & Executive Leadership
   mahmud: require('../../assets/team/abdullah_al_mahmud.jpeg'),
   abdullah: require('../../assets/team/abdullah_al_mahmud.jpeg'),

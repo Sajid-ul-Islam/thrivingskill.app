@@ -10,7 +10,6 @@ import { Course } from '../../types';
 interface CourseDetailModalsProps {
   course: Course;
   userName: string;
-  isPrivileged: boolean;
   isCompleted: boolean;
   isUnlocked: boolean;
   hasReviewed: boolean;
@@ -38,7 +37,6 @@ interface CourseDetailModalsProps {
 export const CourseDetailModals: React.FC<CourseDetailModalsProps> = ({
   course,
   userName,
-  isPrivileged,
   isCompleted,
   isUnlocked,
   hasReviewed,

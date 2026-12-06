@@ -4,7 +4,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { useTheme } from '../../context/ThemeContext';
 import { useLanguage } from '../../context/LanguageContext';
 import { triggerHaptic } from '../../utils/haptics';
-import { Lesson, Course } from '../../types';
+import { Lesson } from '../../types';
 
 interface LessonPlaylistItem {
   moduleTitle: string;
@@ -12,7 +12,6 @@ interface LessonPlaylistItem {
 }
 
 interface LessonPlaylistTabProps {
-  course: Course;
   currentLessonId: string;
   allLessons: LessonPlaylistItem[];
   completedLessonIds: string[];
@@ -26,7 +25,6 @@ interface LessonPlaylistTabProps {
 }
 
 export const LessonPlaylistTab: React.FC<LessonPlaylistTabProps> = ({
-  course,
   currentLessonId,
   allLessons,
   completedLessonIds,

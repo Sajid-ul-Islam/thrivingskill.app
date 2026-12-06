@@ -581,21 +581,6 @@ const styles = StyleSheet.create({
     fontSize: 13,
     lineHeight: 19,
   },
-  bulletCard: {
-    padding: 12,
-    borderRadius: 12,
-    borderWidth: 1,
-    gap: 6,
-    marginVertical: 4,
-  },
-  bulletTitle: {
-    fontSize: 12.5,
-    fontWeight: '700',
-  },
-  bulletItem: {
-    fontSize: 12,
-    lineHeight: 18,
-  },
   webLinkBtn: {
     flexDirection: 'row',
     alignItems: 'center',

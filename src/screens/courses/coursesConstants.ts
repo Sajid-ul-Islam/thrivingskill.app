@@ -80,13 +80,6 @@ export const HOT_TOPICS: HotTopicItem[] = [
   },
 ];
 
-export const LEVEL_LABELS: Record<LevelFilter, { en: string; bn: string }> = {
-  All: { en: 'All', bn: 'সব' },
-  Beginner: { en: 'Beginner', bn: 'বিগিনার' },
-  Intermediate: { en: 'Intermediate', bn: 'মিড-লেভেল' },
-  Advanced: { en: 'Advanced', bn: 'অ্যাডভান্সড' },
-};
-
 /**
  * Matches a course against canonical Thriving Skills department categories.
  */

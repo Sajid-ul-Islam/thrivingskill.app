@@ -168,7 +168,6 @@ export const MyLearningScreen: React.FC<MyLearningScreenProps> = ({
       >
         <View style={styles.analyticsSection}>
           <ProfileLearningAnalytics
-            enrolledCount={state.enrolledList.length}
             inProgressCount={state.inProgressList.length}
             completedCount={state.finishedList.length}
             totalHours={state.totalHoursLearned}

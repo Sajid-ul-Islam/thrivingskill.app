@@ -150,7 +150,6 @@ export const LessonPlayerTabsSection: React.FC<LessonPlayerTabsSectionProps> = (
     >
       <View style={{ width: screenWidth }}>
         <LessonPlaylistTab
-          course={course}
           currentLessonId={currentLesson.id}
           allLessons={allLessons}
           completedLessonIds={completedLessonIds}

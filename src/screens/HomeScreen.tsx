@@ -818,7 +818,6 @@ export const HomeScreen: React.FC<HomeScreenProps> = React.memo(function HomeScr
             setBlogModalVisible(false);
             setSelectedBlogId(undefined);
           }}
-          onSelectCourse={onNavigateToCourse}
         />
       )}
       {supportModalVisible && (

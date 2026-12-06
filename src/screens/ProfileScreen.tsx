@@ -18,8 +18,6 @@ import { useAuth } from '../context/AuthContext';
 import { useSaaS } from '../context/SaaSContext';
 import { useFeedback } from '../context/FeedbackContext';
 import { triggerHaptic } from '../utils/haptics';
-import { MIN_TOUCH_TARGET } from '../theme/typography';
-import { shape } from '../theme/shapes';
 import { useResponsive } from '../theme/responsive';
 import { APP_VERSION } from '../config/appVersion';
 import { Header } from '../components';
@@ -173,11 +171,6 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
           subscriptionTier={subscriptionTier}
           onOpenSubscription={onOpenSubscription}
           onOpenOrders={() => state.setPaymentHistoryModalVisible(true)}
-          enrolledCount={state.enrolledCount}
-          completedCount={state.completedCount}
-          certificatesCount={certificates.length}
-          onNavigateTab={onNavigateTab}
-          badges={badges}
           onOpenFlashcards={() => state.setFlashcardsModalVisible(true)}
           onOpenOfflineDeck={() => state.setOfflineDeckModalVisible(true)}
           onOpenLocalSearch={() => state.setLocalSearchModalVisible(true)}
@@ -199,7 +192,6 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
           onOpenBlog={() => state.setBlogModalVisible(true)}
           onOpenStorage={() => state.setStorageModalVisible(true)}
           onOpenEbook={() => state.setEbookModalVisible(true)}
-          onOpenServices={() => state.setServicesModalVisible(true)}
           onOpenInstructors={() => state.setInstructorsModalVisible(true)}
           pendingSyncCount={pendingSyncCount}
           onOpenAbout={(tab) => {
@@ -297,30 +289,5 @@ const styles = StyleSheet.create({
     fontSize: 10,
     textAlign: 'center',
     opacity: 0.7,
-  },
-  profileSegmentedWrap: {
-    flexDirection: 'row',
-    marginHorizontal: 16,
-    marginBottom: 16,
-    padding: 4,
-    borderRadius: shape.medium,
-    borderWidth: 1,
-    gap: 4,
-  },
-  profileSegmentedBtn: {
-    flex: 1,
-    minWidth: 0,
-    minHeight: MIN_TOUCH_TARGET,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-    borderRadius: shape.small,
-    paddingHorizontal: 10,
-  },
-  profileSegmentedText: {
-    fontSize: 13,
-    fontWeight: '700',
-    flexShrink: 1,
   },
 });

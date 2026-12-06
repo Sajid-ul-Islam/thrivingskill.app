@@ -30,17 +30,11 @@ export const DEFAULT_SPLASH_BG_COLOR = '#012B55';
 const HEX_COLOR_REGEX = /^#[0-9A-Fa-f]{6}$/;
 
 let cachedSplashMemory: CachedSplashCampaign | null = null;
-let hasHydratedSplashCache = false;
 let inFlightHydratePromise: Promise<CachedSplashCampaign | null> | null = null;
 const splashListeners = new Set<(splash: CachedSplashCampaign | null) => void>();
 
-export function isSplashCacheHydrated(): boolean {
-  return hasHydratedSplashCache;
-}
-
 export function resetSplashCacheState(): void {
   cachedSplashMemory = null;
-  hasHydratedSplashCache = false;
   inFlightHydratePromise = null;
   notifySplashListeners(null);
 }
@@ -65,7 +59,7 @@ export function subscribeSplashCache(
 /**
  * Normalizes a 6-digit hex background color or returns the default brand navy.
  */
-export function sanitizeSplashBgColor(raw?: string | null): string {
+function sanitizeSplashBgColor(raw?: string | null): string {
   if (typeof raw === 'string') {
     const trimmed = raw.trim();
     if (HEX_COLOR_REGEX.test(trimmed)) {
@@ -149,25 +143,21 @@ export async function hydrateSplashCache(nowMs?: number): Promise<CachedSplashCa
       const raw = await AsyncStorage.getItem(SPLASH_CACHE_STORAGE_KEY);
       if (!raw) {
         cachedSplashMemory = null;
-        hasHydratedSplashCache = true;
         notifySplashListeners(null);
         return null;
       }
       const parsed = JSON.parse(raw) as CachedSplashCampaign;
       if (!isSplashCampaignActive(parsed, effectiveNow)) {
         cachedSplashMemory = null;
-        hasHydratedSplashCache = true;
         await AsyncStorage.removeItem(SPLASH_CACHE_STORAGE_KEY).catch(() => {});
         notifySplashListeners(null);
         return null;
       }
       cachedSplashMemory = parsed;
-      hasHydratedSplashCache = true;
       notifySplashListeners(parsed);
       return parsed;
     } catch {
       cachedSplashMemory = null;
-      hasHydratedSplashCache = true;
       notifySplashListeners(null);
       return null;
     } finally {
@@ -194,7 +184,6 @@ export async function syncRemoteSplashCampaign(
 ): Promise<CachedSplashCampaign | null> {
   if (!campaign || !isSplashCampaignActive(campaign, nowMs)) {
     cachedSplashMemory = null;
-    hasHydratedSplashCache = true;
     await AsyncStorage.removeItem(SPLASH_CACHE_STORAGE_KEY).catch(() => {});
     notifySplashListeners(null);
     return null;
@@ -264,7 +253,6 @@ export async function syncRemoteSplashCampaign(
   };
 
   cachedSplashMemory = record;
-  hasHydratedSplashCache = true;
   await AsyncStorage.setItem(SPLASH_CACHE_STORAGE_KEY, JSON.stringify(record)).catch(() => {});
   notifySplashListeners(record);
   return record;

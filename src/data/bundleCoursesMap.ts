@@ -11,7 +11,7 @@ export interface BundleConfig {
   subCourses: BundleSubCourse[];
 }
 
-export const BUNDLE_COURSES_MAP: Record<string, BundleConfig> = {
+const BUNDLE_COURSES_MAP: Record<string, BundleConfig> = {
   // Finance & Accounting Bundle (ID: 79606)
   '79606': {
     bundleId: '79606',
@@ -97,11 +97,4 @@ export const BUNDLE_COURSES_MAP: Record<string, BundleConfig> = {
  */
 export function getBundleConfigById(courseId: string): BundleConfig | null {
   return BUNDLE_COURSES_MAP[String(courseId)] || null;
-}
-
-/**
- * Backward-compatible alias that matches strictly by ID.
- */
-export function getBundleConfig(courseId: string): BundleConfig | null {
-  return getBundleConfigById(courseId);
 }

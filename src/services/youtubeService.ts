@@ -9,7 +9,7 @@ const RSS_FEED_URL = 'https://www.youtube.com/feeds/videos.xml?channel_id=UCyz7s
 /**
  * Lightweight XML parser for YouTube RSS feed entries (no external dependencies needed)
  */
-export function parseYouTubeRss(xmlText: string): YouTubeVideo[] {
+function parseYouTubeRss(xmlText: string): YouTubeVideo[] {
   const videos: YouTubeVideo[] = [];
   const entryRegex = /<entry>([\s\S]*?)<\/entry>/g;
   let match: RegExpExecArray | null;

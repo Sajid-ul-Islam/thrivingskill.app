@@ -718,10 +718,6 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: '700',
   },
-  webView: {
-    flex: 1,
-    backgroundColor: '#0F192C',
-  },
   playerLoadingOverlay: {
     position: 'absolute',
     top: 0,

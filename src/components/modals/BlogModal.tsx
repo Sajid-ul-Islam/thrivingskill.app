@@ -28,7 +28,6 @@ import { getSafeImageSource } from '../../utils/imageUtils';
 export interface BlogModalProps {
   visible: boolean;
   onClose: () => void;
-  onSelectCourse?: (courseId: string) => void;
   initialPostId?: string | number;
 }
 
@@ -120,12 +119,7 @@ By designing dashboards with high data-to-ink ratios and neutral corporate palet
   },
 ];
 
-export const BlogModal: React.FC<BlogModalProps> = ({
-  visible,
-  onClose,
-  onSelectCourse,
-  initialPostId,
-}) => {
+export const BlogModal: React.FC<BlogModalProps> = ({ visible, onClose, initialPostId }) => {
   const { colors } = useTheme();
   const { isBangla } = useLanguage();
   const { blogPosts } = useLearning();

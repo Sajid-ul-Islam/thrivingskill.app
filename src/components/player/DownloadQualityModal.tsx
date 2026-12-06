@@ -226,36 +226,11 @@ const styles = StyleSheet.create({
     flex: 1,
     minWidth: 0,
   },
-  labelBadgeRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-  },
   optionLabel: {
     fontSize: 14,
-  },
-  recommendedBadge: {
-    backgroundColor: '#059669',
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    borderRadius: 6,
-  },
-  recommendedBadgeText: {
-    color: '#FFFFFF',
-    fontSize: 9,
-    fontWeight: '700',
   },
   optionSublabel: {
     fontSize: 11,
     marginTop: 2,
-  },
-  sizeCol: {
-    alignItems: 'flex-end',
-    gap: 4,
-    flexShrink: 0,
-  },
-  sizeText: {
-    fontSize: 12,
-    fontWeight: '700',
   },
 });

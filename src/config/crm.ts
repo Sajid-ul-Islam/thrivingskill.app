@@ -18,7 +18,7 @@ export const CRM_CHANNELS = {
 export type CrmInquiryType =
   'general' | 'course' | 'payment' | 'live' | 'certificate' | 'corporate';
 
-export const CRM_INQUIRY_PROMPTS: Record<CrmInquiryType, { en: string; bn: string }> = {
+const CRM_INQUIRY_PROMPTS: Record<CrmInquiryType, { en: string; bn: string }> = {
   general: {
     en: 'Hello Thriving Skills, I would like to learn more about your courses and services.',
     bn: 'হ্যালো থ্রাইভিং স্কিলস, আমি আপনাদের কোর্স এবং সেবা সম্পর্কে আরও জানতে চাই।',

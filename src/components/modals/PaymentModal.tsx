@@ -411,7 +411,6 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
                 <OrderSummaryCard
                   course={course}
                   colors={colors}
-                  isDark={isDark}
                   isBangla={p.isBangla}
                   isBundle={isBundle}
                   subCourses={subCourses}

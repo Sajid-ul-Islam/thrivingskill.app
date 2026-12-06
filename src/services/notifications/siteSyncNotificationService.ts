@@ -177,7 +177,7 @@ export class SiteSyncNotificationService {
             },
             isBangla
           );
-          await HabitNotificationQueue.recordDelivery('normal');
+          await HabitNotificationQueue.recordDelivery();
         } else {
           const priceText = price ? ` (৳${price})` : '';
           await HabitNotificationQueue.enqueueOrDispatch(
@@ -218,7 +218,7 @@ export class SiteSyncNotificationService {
                 },
                 isBangla
               );
-              await HabitNotificationQueue.recordDelivery('high');
+              await HabitNotificationQueue.recordDelivery();
             } else {
               const offerTitle = isBangla
                 ? `🔥 বিশেষ ছাড়: ${discountPercent}% ছাড়!`
@@ -285,7 +285,7 @@ export class SiteSyncNotificationService {
             },
             isBangla
           );
-          await HabitNotificationQueue.recordDelivery('low');
+          await HabitNotificationQueue.recordDelivery();
         } else {
           await HabitNotificationQueue.enqueueOrDispatch(
             isBangla ? '📢 নতুন আর্টিকেল ও ক্যারিয়ার আপডেট' : '📢 Career Insight & Platform Update',
@@ -416,7 +416,7 @@ export class SiteSyncNotificationService {
           },
           isBangla
         );
-        await HabitNotificationQueue.recordDelivery('normal');
+        await HabitNotificationQueue.recordDelivery();
       } else {
         const recomTitle = isBangla ? '✨ আপনার জন্য বিশেষ কোর্স পরামর্শ' : '✨ Recommended For You';
         const recomBody = isBangla

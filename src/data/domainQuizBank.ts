@@ -9,7 +9,7 @@ export interface DomainQuizQuestion {
   explanationBn?: string;
 }
 
-export const DOMAIN_QUIZ_BANK: Record<string, DomainQuizQuestion[]> = {
+const DOMAIN_QUIZ_BANK: Record<string, DomainQuizQuestion[]> = {
   'generative-ai': [
     {
       id: 'ai-q1',

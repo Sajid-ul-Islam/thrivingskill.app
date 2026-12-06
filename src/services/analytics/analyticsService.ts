@@ -5,7 +5,7 @@ export const STORAGE_KEY_ANALYTICS_EVENTS = '@thrivingskill_analytics_events_v1'
 export const STORAGE_KEY_ANALYTICS_STATE = '@thrivingskill_analytics_state_v1';
 const LEGACY_STORAGE_KEY_RECOMMENDATION_ATTRIBUTIONS = '@thrivingskill_recommendation_attributions';
 
-export function getAnalyticsScopeKey(learnerId?: string | null): string {
+function getAnalyticsScopeKey(learnerId?: string | null): string {
   const trimmed = learnerId ? String(learnerId).trim() : '';
   if (!trimmed) return 'guest';
   const safe = trimmed.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 64);
@@ -257,7 +257,6 @@ export class AnalyticsService {
   private static recommendationAttributions: RecommendationAttributionRecord[] = [];
   private static convertedCourseKeys: string[] = [];
   private static convertedCourseKeySet = new Set<string>();
-  private static lastRecommendationId = '';
 
   private static hasHydrated = false;
   private static activeHydratePromise: Promise<void> | null = null;
@@ -397,7 +396,6 @@ export class AnalyticsService {
     this.recommendationAttributions = [];
     this.convertedCourseKeys = [];
     this.convertedCourseKeySet.clear();
-    this.lastRecommendationId = '';
     this.hasHydrated = false;
     this.activeHydratePromise = null;
   }
@@ -739,7 +737,6 @@ export class AnalyticsService {
         }
       }
     }
-    this.lastRecommendationId = recommendationId;
 
     let recordedAny = false;
     for (const item of normalizedItems) {

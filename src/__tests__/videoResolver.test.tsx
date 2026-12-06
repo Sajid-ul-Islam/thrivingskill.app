@@ -1,4 +1,3 @@
-import React from 'react';
 import { render } from '@testing-library/react-native';
 import {
   VERIFIED_LESSON_VIDEOS,

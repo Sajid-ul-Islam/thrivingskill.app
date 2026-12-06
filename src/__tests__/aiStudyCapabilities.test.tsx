@@ -1,4 +1,3 @@
-import React from 'react';
 import { render, screen, waitFor } from '@testing-library/react-native';
 import { GeminiNanoService } from '../services/ai/geminiNanoService';
 import { AiTutorService } from '../services/ai/aiTutorService';

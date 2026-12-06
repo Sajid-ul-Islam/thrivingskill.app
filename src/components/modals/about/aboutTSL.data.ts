@@ -1,7 +1,7 @@
 export type AboutTabKey =
   'overview' | 'pillars' | 'partners' | 'summits' | 'leadership' | 'contact';
 
-export const FOUNDER_IMAGES = {
+const FOUNDER_IMAGES = {
   abdullah_al_mahmud: require('../../../../assets/team/abdullah_al_mahmud.jpeg'),
   syed_nuruddin_ahmed: require('../../../../assets/team/syed_nuruddin_ahmed.jpeg'),
   yusuf_iqbal: require('../../../../assets/team/yusuf_iqbal.jpeg'),

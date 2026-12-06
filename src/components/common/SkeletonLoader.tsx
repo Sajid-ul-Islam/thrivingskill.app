@@ -125,91 +125,7 @@ export const CourseCardSkeleton: React.FC<{ horizontal?: boolean }> = ({ horizon
   );
 };
 
-export const VideoCardSkeleton: React.FC = () => {
-  const { colors } = useTheme();
-
-  return (
-    <View
-      style={[
-        styles.videoCard,
-        { backgroundColor: colors.surfaceCard, borderColor: colors.border },
-      ]}
-    >
-      <SkeletonBox width={180} height={105} borderRadius={12} style={{ marginBottom: 8 }} />
-      <SkeletonBox width={80} height={14} borderRadius={4} style={{ marginBottom: 6 }} />
-      <SkeletonBox width={160} height={16} borderRadius={4} style={{ marginBottom: 6 }} />
-      <SkeletonBox width={110} height={14} borderRadius={4} />
-    </View>
-  );
-};
-
-export const CategoryPillSkeleton: React.FC = () => {
-  return (
-    <View style={styles.pillRow}>
-      <SkeletonBox width={80} height={34} borderRadius={18} />
-      <SkeletonBox width={110} height={34} borderRadius={18} />
-      <SkeletonBox width={95} height={34} borderRadius={18} />
-      <SkeletonBox width={120} height={34} borderRadius={18} />
-    </View>
-  );
-};
-
-export const ProfileLearningSkeleton: React.FC = () => {
-  const { colors } = useTheme();
-
-  return (
-    <View style={{ paddingHorizontal: 16, paddingTop: 10 }}>
-      {/* Profile Header Skeleton */}
-      <View
-        style={[
-          styles.profileHeaderCard,
-          { backgroundColor: colors.surfaceCard, borderColor: colors.border },
-        ]}
-      >
-        <View style={styles.row}>
-          <SkeletonBox width={64} height={64} borderRadius={32} style={{ marginRight: 14 }} />
-          <View style={{ flex: 1 }}>
-            <SkeletonBox width={140} height={18} borderRadius={6} style={{ marginBottom: 8 }} />
-            <SkeletonBox width={180} height={14} borderRadius={4} style={{ marginBottom: 8 }} />
-            <SkeletonBox width={90} height={28} borderRadius={8} />
-          </View>
-        </View>
-      </View>
-
-      {/* KPI Stats Bar Skeleton */}
-      <View
-        style={[
-          styles.kpiStatsCard,
-          { backgroundColor: colors.surfaceCard, borderColor: colors.border },
-        ]}
-      >
-        <SkeletonBox width="28%" height={40} borderRadius={8} />
-        <SkeletonBox width="28%" height={40} borderRadius={8} />
-        <SkeletonBox width="28%" height={40} borderRadius={8} />
-      </View>
-
-      {/* Courses Skeleton */}
-      <CourseCardSkeleton horizontal={true} />
-      <CourseCardSkeleton horizontal={true} />
-    </View>
-  );
-};
-
 const styles = StyleSheet.create({
-  profileHeaderCard: {
-    borderRadius: 16,
-    padding: 16,
-    borderWidth: 1,
-    marginBottom: 14,
-  },
-  kpiStatsCard: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    borderRadius: 16,
-    padding: 14,
-    borderWidth: 1,
-    marginBottom: 16,
-  },
   verticalCard: {
     borderRadius: 16,
     padding: 12,
@@ -228,21 +144,8 @@ const styles = StyleSheet.create({
     flex: 1,
     justifyContent: 'center',
   },
-  videoCard: {
-    width: 200,
-    borderRadius: 16,
-    padding: 10,
-    borderWidth: 1,
-    marginRight: 12,
-  },
   row: {
     flexDirection: 'row',
     alignItems: 'center',
-  },
-  pillRow: {
-    flexDirection: 'row',
-    gap: 8,
-    paddingHorizontal: 16,
-    paddingVertical: 10,
   },
 });

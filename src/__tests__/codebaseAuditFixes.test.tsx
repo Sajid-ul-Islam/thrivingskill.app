@@ -217,7 +217,6 @@ describe('Full Codebase Audit Regression Fixes', () => {
   it('ProfileLearningAnalytics safely renders when weeklyActivity is passed as an empty array', async () => {
     const view = await render(
       <ProfileLearningAnalytics
-        enrolledCount={2}
         inProgressCount={1}
         completedCount={1}
         totalHours="4.0"

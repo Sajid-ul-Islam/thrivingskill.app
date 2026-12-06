@@ -236,8 +236,7 @@ export class GeminiNanoService {
   static async recommendCourses(
     userInterests: string[],
     enrolledCourses: string[],
-    catalog: Course[],
-    isBangla: boolean = false
+    catalog: Course[]
   ): Promise<NanoRecommendationResult> {
     if (!catalog || catalog.length === 0) {
       return {

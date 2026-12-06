@@ -419,7 +419,7 @@ export const DEFAULT_STUDENT_TESTIMONIALS: StudentTestimonialItem[] = [
 /**
  * Clean HTML tags and decode common HTML entities returned by WordPress
  */
-export function sanitizeWpText(text?: string): string {
+function sanitizeWpText(text?: string): string {
   if (!text) return '';
   return (
     text

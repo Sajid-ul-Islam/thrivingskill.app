@@ -424,13 +424,4 @@ const styles = StyleSheet.create({
     fontSize: 10.5,
     lineHeight: 14,
   },
-  freeTag: {
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    borderRadius: 6,
-  },
-  freeTagText: {
-    fontSize: 9.5,
-    fontWeight: '800',
-  },
 });

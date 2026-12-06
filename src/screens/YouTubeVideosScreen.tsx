@@ -26,15 +26,11 @@ import { useResponsive } from '../theme/responsive';
 
 interface YouTubeVideosScreenProps {
   onBack: () => void;
-  onNavigateToCourse?: (courseId: string) => void;
 }
 
 type VideoCategory = 'all' | 'saved' | 'ai-tech' | 'business' | 'finance' | 'career';
 
-export const YouTubeVideosScreen: React.FC<YouTubeVideosScreenProps> = ({
-  onBack,
-  onNavigateToCourse,
-}) => {
+export const YouTubeVideosScreen: React.FC<YouTubeVideosScreenProps> = ({ onBack }) => {
   const { colors, isDark } = useTheme();
   const { isBangla } = useLanguage();
   const { videos, savedVideos, isLoading, refreshVideos, playVideo } = useYouTube();
@@ -563,20 +559,5 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: '600',
     color: '#FF0000',
-  },
-  emptyContainer: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: 60,
-    gap: 10,
-  },
-  emptyTitle: {
-    fontSize: 16,
-    fontWeight: '700',
-  },
-  emptySub: {
-    fontSize: 13,
-    textAlign: 'center',
-    paddingHorizontal: 32,
   },
 });

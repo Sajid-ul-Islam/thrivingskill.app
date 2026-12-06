@@ -29,7 +29,7 @@ export interface ThriveGenCourseItem {
   isFree?: boolean;
 }
 
-export const THRIVE_GEN_COURSES: ThriveGenCourseItem[] = [
+const THRIVE_GEN_COURSES: ThriveGenCourseItem[] = [
   // SSC
   {
     id: 'tg-ssc-eng',

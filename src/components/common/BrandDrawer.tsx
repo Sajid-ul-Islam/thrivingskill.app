@@ -37,7 +37,6 @@ interface BrandDrawerProps {
   onNavigateTab: (tab: RootTab) => void;
   onOpenYouTube?: () => void;
   onOpenAssessment?: () => void;
-  onOpenSubscription?: () => void;
   onOpenUpdate?: () => void;
   onOpenSupport?: () => void;
   onOpenCorporate?: () => void;
@@ -71,7 +70,6 @@ const BrandDrawerContent: React.FC<BrandDrawerProps & { onDismissComplete: () =>
   onNavigateTab,
   onOpenYouTube,
   onOpenAssessment,
-  onOpenSubscription,
   onOpenUpdate,
   onOpenSupport,
   onOpenCorporate,
@@ -1097,16 +1095,6 @@ const styles = StyleSheet.create({
     fontSize: 13.5,
     fontWeight: '600',
     flex: 1,
-  },
-  badgeNew: {
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    borderRadius: shape.extraSmall,
-  },
-  badgeNewText: {
-    color: '#FFFFFF',
-    fontSize: 9,
-    fontWeight: '800',
   },
   divider: {
     height: StyleSheet.hairlineWidth,

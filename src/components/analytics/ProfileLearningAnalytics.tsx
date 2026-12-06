@@ -23,7 +23,6 @@ interface WeeklyDayActivity {
 }
 
 interface ProfileLearningAnalyticsProps {
-  enrolledCount: number;
   inProgressCount: number;
   completedCount: number;
   totalHours: string;
@@ -48,7 +47,6 @@ const DEFAULT_WEEKLY_ACTIVITY: WeeklyDayActivity[] = [
 ];
 
 export const ProfileLearningAnalytics: React.FC<ProfileLearningAnalyticsProps> = ({
-  enrolledCount,
   inProgressCount,
   completedCount,
   totalHours,

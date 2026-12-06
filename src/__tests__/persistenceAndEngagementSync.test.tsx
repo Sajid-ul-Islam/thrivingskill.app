@@ -1,4 +1,3 @@
-import React from 'react';
 import { Text } from 'react-native';
 import { render, screen, fireEvent, waitFor, act } from '@testing-library/react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';

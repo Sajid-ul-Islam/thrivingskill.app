@@ -8,7 +8,6 @@ import { paymentModalStyles as styles } from './paymentModal.styles';
 interface OrderSummaryCardProps {
   course: Course;
   colors: any;
-  isDark: boolean;
   isBangla: boolean;
   isBundle: boolean;
   subCourses: { id: string; title: string; priceBdt?: number }[];
@@ -21,7 +20,6 @@ interface OrderSummaryCardProps {
 export const OrderSummaryCard: React.FC<OrderSummaryCardProps> = ({
   course,
   colors,
-  isDark,
   isBangla,
   isBundle,
   subCourses,

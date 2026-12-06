@@ -619,7 +619,6 @@ export const CourseDetailScreen: React.FC<CourseDetailScreenProps> = ({
       <CourseDetailModals
         course={course}
         userName={user?.displayName || user?.username || 'Executive Graduate'}
-        isPrivileged={isPrivileged}
         isCompleted={isCompleted}
         isUnlocked={isPrivileged || isCertificateUnlocked(course.id)}
         hasReviewed={isPrivileged || hasReviewedCourse(course.id)}

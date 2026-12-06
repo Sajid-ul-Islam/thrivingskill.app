@@ -572,14 +572,6 @@ const styles = StyleSheet.create({
   topInfo: {
     flexShrink: 0,
   },
-  categoryTag: {
-    fontSize: 11,
-    fontWeight: '700',
-    letterSpacing: 0.5,
-    height: 16,
-    lineHeight: 16,
-    marginBottom: 4,
-  },
   titleContainer: {
     height: 42,
     justifyContent: 'flex-start',
@@ -631,11 +623,6 @@ const styles = StyleSheet.create({
     marginHorizontal: 6,
     flexShrink: 0,
   },
-  durationText: {
-    fontSize: 12,
-    flexShrink: 1,
-    fontVariant: ['tabular-nums'],
-  },
   cardFooter: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -666,21 +653,6 @@ const styles = StyleSheet.create({
     fontSize: 12,
     textDecorationLine: 'line-through',
     fontVariant: ['tabular-nums'],
-  },
-  discountBadge: {
-    backgroundColor: '#E34234',
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    borderRadius: 4,
-    alignSelf: 'center',
-  },
-  discountBadgeText: {
-    color: '#FFFFFF',
-    fontSize: 10,
-    lineHeight: 12,
-    includeFontPadding: false,
-    fontWeight: '800',
-    letterSpacing: 0.3,
   },
   certBadge: {
     flexDirection: 'row',

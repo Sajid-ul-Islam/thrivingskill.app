@@ -88,7 +88,7 @@ export function navigateToCourse(courseId: string): void {
   executeNavAction({ type: 'course', courseId });
 }
 
-export function navigateToLesson(courseId: string, lessonId: string): void {
+function navigateToLesson(courseId: string, lessonId: string): void {
   if (!courseId || !lessonId) return;
   executeNavAction({ type: 'lesson', courseId, lessonId });
 }
@@ -97,7 +97,7 @@ export function openYouTubeVideos(): void {
   executeNavAction({ type: 'youtube' });
 }
 
-export function goBackNavigation(): void {
+function goBackNavigation(): void {
   if (navigationRef.isReady() && navigationRef.canGoBack()) {
     navigationRef.goBack();
   }
@@ -311,9 +311,7 @@ const LessonPlayerRoute: React.FC<{
   />
 );
 
-const YouTubeVideosRoute: React.FC = () => (
-  <YouTubeVideosScreen onBack={goBackNavigation} onNavigateToCourse={navigateToCourse} />
-);
+const YouTubeVideosRoute: React.FC = () => <YouTubeVideosScreen onBack={goBackNavigation} />;
 
 function extractActiveRouteInfo(state: NavigationState | undefined): {
   routeName: keyof RootStackParamList;

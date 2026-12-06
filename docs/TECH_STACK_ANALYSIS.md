@@ -97,7 +97,7 @@
 
 #### C. Backend Stack & Endpoints
 - **WordPress Table**: `wp_comments` and `wp_commentmeta`.
-- **API Endpoint**: `POST /wp-json/tsl/v1/courses/{id}/review`
+- **API Endpoint**: `POST /wp-json/thrivingskill/v1/courses/{id}/review`
   - Headers: `Authorization: Bearer <JWT_TOKEN>`
   - Request Body:
     ```json

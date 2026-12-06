@@ -150,7 +150,6 @@ export interface EbookModalProps {
   onClose: () => void;
   onBuyEbook?: (ebook: EbookItem) => void;
   purchasedEbookIds?: string[];
-  onEbookPurchased?: (ebookId: string) => void;
 }
 
 export const EbookModal: React.FC<EbookModalProps> = ({
@@ -158,7 +157,6 @@ export const EbookModal: React.FC<EbookModalProps> = ({
   onClose,
   onBuyEbook,
   purchasedEbookIds: propPurchasedIds,
-  onEbookPurchased,
 }) => {
   const { colors, isDark } = useTheme();
   const { isBangla } = useLanguage();

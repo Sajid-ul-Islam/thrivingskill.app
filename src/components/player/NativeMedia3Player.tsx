@@ -5,8 +5,6 @@ import { useEventListener } from 'expo';
 
 export interface NativeMedia3PlayerProps {
   sourceUrl: string;
-  title: string;
-  courseTitle?: string;
   playbackSpeed?: number;
   initialPositionSeconds?: number;
   isCommuteMode?: boolean; // Background audio mode
@@ -36,8 +34,6 @@ export const NativeMedia3Player = forwardRef<NativeMedia3PlayerRef, NativeMedia3
   (
     {
       sourceUrl,
-      title,
-      courseTitle,
       playbackSpeed = 1.0,
       initialPositionSeconds = 0,
       isCommuteMode = false,

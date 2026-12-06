@@ -29,53 +29,6 @@ interface PopupThemeConfig {
   primaryText: string;
 }
 
-export const POPUP_THEME: Record<
-  PopupType,
-  {
-    icon: string;
-    iconColor: string;
-    iconBg: string;
-    primaryBg: string;
-    primaryText: string;
-  }
-> = {
-  confirm: {
-    icon: 'help-circle-outline',
-    iconColor: '#102F53',
-    iconBg: 'rgba(16, 47, 83, 0.1)',
-    primaryBg: '#102F53',
-    primaryText: '#FFFFFF',
-  },
-  info: {
-    icon: 'information-circle-outline',
-    iconColor: '#102F53',
-    iconBg: 'rgba(16, 47, 83, 0.08)',
-    primaryBg: '#102F53',
-    primaryText: '#FFFFFF',
-  },
-  warning: {
-    icon: 'alert-circle-outline',
-    iconColor: '#D97706',
-    iconBg: 'rgba(217, 119, 6, 0.12)',
-    primaryBg: '#D97706',
-    primaryText: '#FFFFFF',
-  },
-  destructive: {
-    icon: 'trash-outline',
-    iconColor: '#E34234',
-    iconBg: 'rgba(227, 66, 52, 0.12)',
-    primaryBg: '#E34234',
-    primaryText: '#FFFFFF',
-  },
-  success: {
-    icon: 'checkmark-circle-outline',
-    iconColor: '#10B981',
-    iconBg: 'rgba(16, 185, 129, 0.12)',
-    primaryBg: '#10B981',
-    primaryText: '#FFFFFF',
-  },
-};
-
 const getPopupTheme = (type: PopupType, colors: any, isDark: boolean): PopupThemeConfig => {
   switch (type) {
     case 'confirm':

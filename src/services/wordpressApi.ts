@@ -113,13 +113,6 @@ export async function verifyWpRegistrationOtp(email: string, otp: string) {
 }
 
 /**
- * CR-04: Validate JWT token using AuthService
- */
-export async function validateWpToken(token: string): Promise<boolean> {
-  return AuthService.validateToken(token);
-}
-
-/**
  * Confirm password reset via WordPress action=resetpass
  */
 export async function confirmWpPasswordReset(

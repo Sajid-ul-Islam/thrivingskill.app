@@ -21,7 +21,7 @@ function parseEmbeddedReviews(rawReviews: any, courseId: string): Review[] {
 }
 
 // Parse a real duration string such as "1 hours 9 minutes", "02 mins", or "12:30" into total minutes.
-export function parseDurationMinutes(duration?: string): number {
+function parseDurationMinutes(duration?: string): number {
   if (!duration || typeof duration !== 'string') return 0;
   const trimmed = duration.trim().toLowerCase();
   if (!trimmed || trimmed === 'lifetime' || trimmed === 'self-paced') return 0;

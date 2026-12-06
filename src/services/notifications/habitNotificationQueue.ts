@@ -225,7 +225,7 @@ export class HabitNotificationQueue {
   /**
    * Records a successful notification delivery to update throttle state
    */
-  static async recordDelivery(priority: NotificationPriority = 'normal'): Promise<void> {
+  static async recordDelivery(): Promise<void> {
     const now = Date.now();
     this.startupNotificationShown = true;
 
@@ -289,7 +289,7 @@ export class HabitNotificationQueue {
     // Urgent notifications bypass the queue completely
     if (priority === 'urgent') {
       await PushNotificationService.dispatchNotification(title, body, type, data, actionCategory);
-      await this.recordDelivery('urgent');
+      await this.recordDelivery();
       return { status: 'delivered', notificationId };
     }
 
@@ -300,7 +300,7 @@ export class HabitNotificationQueue {
     if (throttleCheck.allowed && isReceptive) {
       // Deliver immediately
       await PushNotificationService.dispatchNotification(title, body, type, data, actionCategory);
-      await this.recordDelivery(priority);
+      await this.recordDelivery();
       return { status: 'delivered', notificationId };
     }
 
@@ -377,7 +377,7 @@ export class HabitNotificationQueue {
         );
 
         if (delivered) {
-          await this.recordDelivery(topItem.priority);
+          await this.recordDelivery();
         }
         return delivered;
       }

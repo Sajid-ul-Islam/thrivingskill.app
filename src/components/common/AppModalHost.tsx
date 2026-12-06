@@ -101,7 +101,6 @@ export const AppModalHost: React.FC<AppModalHostProps> = ({
         onNavigateTab={onNavigateTab}
         onOpenYouTube={onOpenYouTube}
         onOpenAssessment={() => openModal('assessment')}
-        onOpenSubscription={() => openModal('subscription')}
         onOpenUpdate={() => openModal('update')}
         onOpenSupport={() => openModal('support')}
         onOpenCorporate={() => openModal('corporate')}

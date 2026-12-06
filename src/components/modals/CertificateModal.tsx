@@ -915,17 +915,4 @@ const styles = StyleSheet.create({
     color: '#0284C7',
     marginTop: 2,
   },
-  secondaryActionBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: 12,
-    borderRadius: 12,
-    borderWidth: 1,
-    gap: 8,
-  },
-  secondaryActionText: {
-    fontSize: 13,
-    fontWeight: '600',
-  },
 });
