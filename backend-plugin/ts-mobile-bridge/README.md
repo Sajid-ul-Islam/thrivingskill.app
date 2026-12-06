@@ -22,8 +22,6 @@ ZIP archives are built automatically in CI (`.github/workflows/ci.yml` artifact 
 To build `backend-plugin/ts-mobile-bridge.zip` locally for manual WordPress upload:
 
 ```bash
-node scripts/package_plugin.js
-# or
 python scripts/package_plugin.py
 ```
 

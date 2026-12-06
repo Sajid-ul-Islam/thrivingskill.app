@@ -356,6 +356,38 @@ class TSMB_Analytics_Service
     }
 
     /**
+     * Computes a specific analytics section using the same cached calculation pipeline.
+     *
+     * @param string $section One of overview, users, enrollments, revenue, course_performance, conversion.
+     * @param array  $raw_params Query filters.
+     * @return array|WP_Error Section response or WP_Error.
+     */
+    public static function get_section_data(string $section, array $raw_params = [])
+    {
+        $dashboard = self::get_dashboard_data($raw_params);
+        if (is_wp_error($dashboard)) {
+            return $dashboard;
+        }
+
+        if (!array_key_exists($section, $dashboard)) {
+            return new WP_Error(
+                'invalid_analytics_section',
+                __('Unknown analytics section.', 'ts-mobile-bridge'),
+                ['status' => 400]
+            );
+        }
+
+        return [
+            'meta'                => $dashboard['meta'],
+            'filters'             => $dashboard['filters'],
+            'section'             => $section,
+            'data'                => $dashboard[$section],
+            'data_sources'        => $dashboard['data_sources'],
+            'unsupported_metrics' => $dashboard['unsupported_metrics'],
+        ];
+    }
+
+    /**
      * Parses strict YYYY-MM-DD calendar strings without using strtotime().
      */
     private static function parse_strict_ymd(string $value, \DateTimeZone $tz): ?\DateTimeImmutable
