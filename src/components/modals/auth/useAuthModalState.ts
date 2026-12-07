@@ -5,6 +5,7 @@ import { useAuth } from '../../../context/AuthContext';
 import { useFeedbackActions } from '../../../context/FeedbackContext';
 import { triggerHaptic } from '../../../utils/haptics';
 import { AuthService } from '../../../services/api/authService';
+import { Env } from '../../../config/env';
 import { AuthMode, generateUsernameFromEmail } from './authHelpers';
 
 let consumedInitialResetUrl: string | null = null;
@@ -61,6 +62,9 @@ export function useAuthModalState({
   const [requiresEmailOtp, setRequiresEmailOtp] = useState(false);
   const [regOtpCode, setRegOtpCode] = useState('');
   const [isVerifyingEmailOtp, setIsVerifyingEmailOtp] = useState(false);
+  const [isResendingEmailOtp, setIsResendingEmailOtp] = useState(false);
+  const [resendCooldownSeconds, setResendCooldownSeconds] = useState(0);
+  const [stagingOtpHint, setStagingOtpHint] = useState<string | null>(null);
 
   const [resetLogin, setResetLogin] = useState(initialResetLogin || '');
   const [resetKey, setResetKey] = useState(initialResetKey || '');
@@ -84,6 +88,7 @@ export function useAuthModalState({
   const newPasswordInputRef = useRef<React.ElementRef<typeof TextInput>>(null);
   const confirmPasswordInputRef = useRef<React.ElementRef<typeof TextInput>>(null);
   const scrollTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const resendTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   useEffect(() => {
     if (initialMode) setMode(initialMode);
@@ -143,8 +148,33 @@ export function useAuthModalState({
       if (scrollTimerRef.current) {
         clearTimeout(scrollTimerRef.current);
       }
+      if (resendTimerRef.current) {
+        clearInterval(resendTimerRef.current);
+      }
     };
   }, []);
+
+  const startResendCooldown = (seconds: number = 60) => {
+    if (resendTimerRef.current) {
+      clearInterval(resendTimerRef.current);
+      resendTimerRef.current = null;
+    }
+    setResendCooldownSeconds(seconds);
+    if (seconds <= 0) return;
+
+    resendTimerRef.current = setInterval(() => {
+      setResendCooldownSeconds((prev) => {
+        if (prev <= 1) {
+          if (resendTimerRef.current) {
+            clearInterval(resendTimerRef.current);
+            resendTimerRef.current = null;
+          }
+          return 0;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+  };
 
   const scrollToInput = (yOffset: number) => {
     if (scrollTimerRef.current) clearTimeout(scrollTimerRef.current);
@@ -228,10 +258,40 @@ export function useAuthModalState({
       'requiresVerification' in regRes &&
       regRes.requiresVerification
     );
+    const finalUsername =
+      typeof regRes?.assignedUsername === 'string' && regRes.assignedUsername.trim().length > 0
+        ? regRes.assignedUsername.trim()
+        : assignedUsername;
+
+    setRegFullName('');
+    setRegUsername('');
+    setRegEmail('');
+    setRegPhone('');
+    setRegPassword('');
+    setTouched({});
+
+    if (!needsOtp && regRes?.autoLoggedIn) {
+      setStagingOtpHint(null);
+      setRequiresEmailOtp(false);
+      triggerHaptic('success');
+      showToast({
+        message: isBangla
+          ? '🎉 অ্যাকাউন্ট তৈরি ও সাইন ইন সম্পন্ন হয়েছে!'
+          : '🎉 Account created and signed in!',
+        type: 'success',
+      });
+      onClose();
+      return;
+    }
+
     setRegisteredSuccessEmail(trimmedEmail);
-    setRegisteredSuccessUsername(assignedUsername);
+    setRegisteredSuccessUsername(finalUsername);
     setRequiresEmailOtp(needsOtp);
+    setStagingOtpHint(
+      typeof regRes?.devVerificationOtp === 'string' ? regRes.devVerificationOtp : null
+    );
     setRegOtpCode('');
+    startResendCooldown(0);
     setMode('register_success');
     triggerHaptic('success');
     showToast({
@@ -240,16 +300,10 @@ export function useAuthModalState({
           ? 'ইমেইলে ৬-ডিজিটের ভেরিফিকেশন কোড পাঠানো হয়েছে।'
           : '🎉 রেজিস্ট্রেশন সম্পন্ন হয়েছে! নিশ্চিতকরণ ইমেইল পাঠানো হয়েছে।'
         : needsOtp
-          ? 'Check your inbox for the 6-digit verification code.'
+          ? 'Check your email inbox for the 6-digit verification code.'
           : '🎉 Registration completed! Confirmation email sent.',
       type: 'success',
     });
-    setRegFullName('');
-    setRegUsername('');
-    setRegEmail('');
-    setRegPhone('');
-    setRegPassword('');
-    setTouched({});
   };
 
   const handleRegister = async () => {
@@ -366,6 +420,12 @@ export function useAuthModalState({
               (isBangla ? 'রেজিস্ট্রেশন সম্পন্ন করা যায়নি।' : 'Registration failed. Please try again.')
           );
         }
+      } else if (code === 'registration_email_delivery_failed' || err?.status === 503) {
+        setErrorMessage(
+          isBangla
+            ? 'এই মুহূর্তে ভেরিফিকেশন ইমেইল পাঠানো সম্ভব হয়নি (ইমেইল সার্ভার ব্যস্ত)। অনুগ্রহ করে কিছুক্ষণ পর আবার চেষ্টা করুন অথবা সাপোর্টে যোগাযোগ করুন।'
+            : 'Could not send the verification email right now (mail server unavailable). Please try again shortly or contact support.'
+        );
       } else {
         setErrorMessage(
           msg ||
@@ -489,6 +549,7 @@ export function useAuthModalState({
         type: 'success',
       });
       setRegOtpCode('');
+      setStagingOtpHint(null);
       setRequiresEmailOtp(false);
       onClose();
     } catch (err: any) {
@@ -501,6 +562,52 @@ export function useAuthModalState({
       );
     } finally {
       setIsVerifyingEmailOtp(false);
+    }
+  };
+
+  const handleResendEmailOtp = async () => {
+    const targetEmail = (registeredSuccessEmail || regEmail).trim().toLowerCase();
+    if (!targetEmail || isResendingEmailOtp || resendCooldownSeconds > 0) {
+      return;
+    }
+
+    setErrorMessage(null);
+    setInfoMessage(null);
+    setIsResendingEmailOtp(true);
+    try {
+      const res = await AuthService.resendRegistrationOtp(targetEmail);
+      const isNonProd =
+        (typeof __DEV__ !== 'undefined' && __DEV__) || Env.currentEnvironment === 'staging';
+      const nextHint = res?.staging_verification_otp ?? res?.dev_verification_otp;
+      if (isNonProd && typeof nextHint === 'string') {
+        setStagingOtpHint(nextHint);
+      }
+      startResendCooldown(60);
+      triggerHaptic('success');
+      const sentMsg = isBangla
+        ? 'আপনার ইমেইলে নতুন ৬-ডিজিটের ভেরিফিকেশন কোড পাঠানো হয়েছে।'
+        : 'A new 6-digit verification code has been emailed to you.';
+      setInfoMessage(sentMsg);
+      showToast({ message: sentMsg, type: 'success' });
+    } catch (err: any) {
+      triggerHaptic('error');
+      const code = String(err?.code || err?.data?.code || '');
+      if (code === 'registration_email_delivery_failed' || err?.status === 503) {
+        setErrorMessage(
+          isBangla
+            ? 'এই মুহূর্তে ভেরিফিকেশন ইমেইল পুনরায় পাঠানো সম্ভব হয়নি। অনুগ্রহ করে কিছুক্ষণ পর আবার চেষ্টা করুন।'
+            : 'Could not send the verification email right now. Please try again shortly or contact support.'
+        );
+      } else {
+        setErrorMessage(
+          err?.message ||
+            (isBangla
+              ? 'ভেরিফিকেশন ইমেইল পুনরায় পাঠানো যায়নি। আবার চেষ্টা করুন।'
+              : 'Could not resend verification email. Please try again.')
+        );
+      }
+    } finally {
+      setIsResendingEmailOtp(false);
     }
   };
 
@@ -541,6 +648,9 @@ export function useAuthModalState({
     regOtpCode,
     setRegOtpCode,
     isVerifyingEmailOtp,
+    isResendingEmailOtp,
+    resendCooldownSeconds,
+    stagingOtpHint,
     resetLogin,
     setResetLogin,
     resetKey,
@@ -574,6 +684,7 @@ export function useAuthModalState({
     handleResetPassword,
     handleSetNewPassword,
     handleVerifyEmailOtp,
+    handleResendEmailOtp,
     isLoading,
   };
 }

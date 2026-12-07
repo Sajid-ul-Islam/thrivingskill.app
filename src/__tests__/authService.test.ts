@@ -1,5 +1,6 @@
 import { Platform } from 'react-native';
 import {
+  AUTH_MAIL_TIMEOUT_MS,
   AuthService,
   isJwtTokenExpired,
   isValidSessionTokenFormat,
@@ -356,5 +357,50 @@ describe('AuthService (with mocked fetch)', () => {
     expect(fetchMock.mock.calls[0][0]).toContain('/thrivingskill/v1/register');
     expect(fetchMock.mock.calls[1][0]).toContain('/learnpress/v1/token/register');
     expect(res.user_id).toBe(99);
+  });
+
+  it('uses 30s mail timeout, surfaces 503 email delivery failure without LearnPress fallback, and resends email OTP', async () => {
+    expect(AUTH_MAIL_TIMEOUT_MS).toBe(30000);
+    const fetchMock = globalThis.fetch as jest.Mock;
+
+    fetchMock.mockResolvedValueOnce(
+      mockJsonResponse(
+        {
+          code: 'registration_email_delivery_failed',
+          message:
+            'Verification email could not be sent right now. Please try again shortly or contact support.',
+          data: { status: 503 },
+        },
+        503
+      )
+    );
+
+    await expect(
+      AuthService.register({
+        username: 'mailfail_user',
+        email: 'mailfail@example.com',
+        password: 'Password1234!',
+      })
+    ).rejects.toMatchObject({
+      status: 503,
+      code: 'registration_email_delivery_failed',
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    fetchMock.mockResolvedValueOnce(
+      mockJsonResponse({
+        status: 'success',
+        code: 200,
+        message: 'A new verification code has been sent to your email.',
+        expires_in: 900,
+      })
+    );
+
+    const resendRes = await AuthService.resendRegistrationOtp('  MailFail@Example.com ');
+    expect(resendRes.status).toBe('success');
+    expect(fetchMock.mock.calls[1][0]).toContain('/thrivingskill/v1/resend-registration');
+    expect(safeParseBody(fetchMock.mock.calls[1][1].body)).toEqual({
+      email: 'mailfail@example.com',
+    });
   });
 });

@@ -706,6 +706,34 @@ class TSMB_Security
         return in_array(wp_get_environment_type(), ['local', 'development'], true);
     }
 
+    public static function is_staging_environment(): bool
+    {
+        $host = '';
+        if (function_exists('home_url')) {
+            $parsed = parse_url((string) home_url('/'), PHP_URL_HOST);
+            $host   = is_string($parsed) ? strtolower($parsed) : '';
+        }
+        if (in_array($host, ['thrivingskill.com', 'www.thrivingskill.com'], true)) {
+            return false;
+        }
+        if (defined('TSMB_STAGING_QA_MODE') && TSMB_STAGING_QA_MODE) {
+            return true;
+        }
+        if (function_exists('wp_get_environment_type') && wp_get_environment_type() === 'staging') {
+            return true;
+        }
+        return $host === 'staging.thrivingskill.com' || strpos($host, 'staging.') === 0;
+    }
+
+    public static function get_staging_otp_mode(): string
+    {
+        if (!self::is_dev_environment() && !self::is_staging_environment()) {
+            return 'strict';
+        }
+        $mode = sanitize_key((string) get_option('tsmb_staging_otp_mode', 'strict'));
+        return in_array($mode, ['strict', 'expose_otp', 'auto_verify'], true) ? $mode : 'strict';
+    }
+
     public static function issue_bearer_token(int $user_id, int $ttl = self::TOKEN_TTL_SECONDS): string
     {
         $now = time();
@@ -2489,6 +2517,7 @@ class TSMB_Rest_API
         $username_data = TSMB_Security::resolve_registration_username($req_user, $email);
         $username      = $username_data['username'];
         $is_suggested  = $username_data['is_suggested'];
+        $otp_mode      = TSMB_Security::get_staging_otp_mode();
         $mail_sent     = false;
         $timing_start  = microtime(true);
 
@@ -2499,24 +2528,35 @@ class TSMB_Rest_API
                 $params['last_name'] ?? (isset($name_parts[1]) ? implode(' ', array_slice($name_parts, 1)) : '')
             );
 
+            $record = [
+                'email'              => $email,
+                'username'           => $username,
+                'username_suggested' => $is_suggested,
+                'password_hash'      => $password_hash,
+                'name'               => $name,
+                'first_name'         => $first_name,
+                'last_name'          => $last_name,
+                'phone'              => $phone,
+                'otp_hash'           => $otp_hash,
+                'attempts'           => 0,
+                'created_at'         => time(),
+            ];
+
+            if ($otp_mode === 'auto_verify') {
+                $activated = self::activate_subscriber_from_record($email, $record);
+                if (is_wp_error($activated)) {
+                    return $activated;
+                }
+                return rest_ensure_response(array_merge($activated, [
+                    'message'               => __('Account created and activated on staging.', 'ts-mobile-bridge'),
+                    'requires_verification' => false,
+                    'auto_verified'         => true,
+                    'username_suggested'    => $is_suggested,
+                ]));
+            }
+
             $pending_key = 'tsmb_reg_otp_' . hash('sha256', $email);
-            set_transient(
-                $pending_key,
-                [
-                    'email'              => $email,
-                    'username'           => $username,
-                    'username_suggested' => $is_suggested,
-                    'password_hash'      => $password_hash,
-                    'name'               => $name,
-                    'first_name'         => $first_name,
-                    'last_name'          => $last_name,
-                    'phone'              => $phone,
-                    'otp_hash'           => $otp_hash,
-                    'attempts'           => 0,
-                    'created_at'         => time(),
-                ],
-                15 * MINUTE_IN_SECONDS
-            );
+            set_transient($pending_key, $record, 15 * MINUTE_IN_SECONDS);
 
             $subject = __('Verify your Thriving Skills account', 'ts-mobile-bridge');
             $body    = sprintf(
@@ -2532,6 +2572,15 @@ class TSMB_Rest_API
                 error_log(sprintf('[TSMB Registration] Failed to send OTP email to %s: %s', $email, $err_msg));
             }
             TSMB_Security::pad_mail_timing($timing_start, true, $mail_elapsed);
+
+            if (!$mail_sent && $otp_mode === 'strict' && !TSMB_Security::is_dev_environment()) {
+                delete_transient($pending_key);
+                return new WP_Error(
+                    'registration_email_delivery_failed',
+                    __('Verification email could not be sent right now. Please try again shortly or contact support.', 'ts-mobile-bridge'),
+                    ['status' => 503]
+                );
+            }
         } else {
             TSMB_Security::pad_mail_timing($timing_start, false);
         }
@@ -2547,9 +2596,14 @@ class TSMB_Rest_API
             'username_suggested'    => $is_suggested,
         ];
 
-        if (TSMB_Security::is_dev_environment() && !$email_already_registered) {
-            $response['dev_verification_otp'] = $otp;
-            $response['mail_sent']             = $mail_sent;
+        if ((TSMB_Security::is_dev_environment() || $otp_mode === 'expose_otp') && !$email_already_registered) {
+            if (TSMB_Security::is_dev_environment()) {
+                $response['dev_verification_otp'] = $otp;
+            }
+            if ($otp_mode === 'expose_otp') {
+                $response['staging_verification_otp'] = $otp;
+            }
+            $response['mail_sent'] = $mail_sent;
             if (!$mail_sent) {
                 $response['mail_error'] = TSMB_Security::get_last_mail_error() ?: 'wp_mail failed. Please configure SMTP credentials.';
             }
@@ -2636,6 +2690,18 @@ class TSMB_Rest_API
 
         delete_transient($pending_key);
 
+        $activated = self::activate_subscriber_from_record($email, $record);
+        if (is_wp_error($activated)) {
+            return $activated;
+        }
+
+        return rest_ensure_response($activated);
+    }
+
+    private static function activate_subscriber_from_record(string $email, array $record)
+    {
+        global $wpdb;
+
         // Retain the exact validated username resolved during registration; do not double-suffix.
         $saved_username = sanitize_user((string) ($record['username'] ?? ''), true);
         if (empty($saved_username) || username_exists($saved_username)) {
@@ -2691,7 +2757,7 @@ class TSMB_Rest_API
 
         $token = TSMB_Security::issue_bearer_token($user_id);
 
-        return rest_ensure_response([
+        return [
             'status'            => 'success',
             'code'              => 200,
             'message'           => __('Email verified! Your account is now active.', 'ts-mobile-bridge'),
@@ -2700,7 +2766,7 @@ class TSMB_Rest_API
             'email'             => $email,
             'user_display_name' => $display,
             'token'             => $token,
-        ]);
+        ];
     }
 
     public static function resend_registration($request)
@@ -2767,6 +2833,7 @@ class TSMB_Rest_API
             $otp
         );
 
+        $otp_mode     = TSMB_Security::get_staging_otp_mode();
         $mail_begin   = microtime(true);
         $mail_sent    = wp_mail($email, $subject, $body);
         $mail_elapsed = microtime(true) - $mail_begin;
@@ -2776,6 +2843,14 @@ class TSMB_Rest_API
         }
         TSMB_Security::pad_mail_timing($timing_start, true, $mail_elapsed);
 
+        if (!$mail_sent && $otp_mode === 'strict' && !TSMB_Security::is_dev_environment()) {
+            return new WP_Error(
+                'registration_email_delivery_failed',
+                __('Verification email could not be sent right now. Please try again shortly or contact support.', 'ts-mobile-bridge'),
+                ['status' => 503]
+            );
+        }
+
         $response = [
             'status'     => 'success',
             'code'       => 200,
@@ -2783,9 +2858,14 @@ class TSMB_Rest_API
             'expires_in' => 900,
         ];
 
-        if (TSMB_Security::is_dev_environment()) {
-            $response['dev_verification_otp'] = $otp;
-            $response['mail_sent']             = $mail_sent;
+        if (TSMB_Security::is_dev_environment() || $otp_mode === 'expose_otp') {
+            if (TSMB_Security::is_dev_environment()) {
+                $response['dev_verification_otp'] = $otp;
+            }
+            if ($otp_mode === 'expose_otp') {
+                $response['staging_verification_otp'] = $otp;
+            }
+            $response['mail_sent'] = $mail_sent;
             if (!$mail_sent) {
                 $response['mail_error'] = TSMB_Security::get_last_mail_error() ?: 'wp_mail failed. Please configure SMTP credentials.';
             }
@@ -4818,6 +4898,12 @@ class TSMB_Admin
                     'tsmb_trusted_proxy_ips',
                     sanitize_textarea_field(wp_unslash($_POST['trusted_proxy_ips'] ?? ''))
                 );
+                $allowed_otp_modes = ['strict', 'expose_otp', 'auto_verify'];
+                $chosen_otp_mode   = sanitize_key(wp_unslash($_POST['staging_otp_mode'] ?? 'strict'));
+                update_option(
+                    'tsmb_staging_otp_mode',
+                    in_array($chosen_otp_mode, $allowed_otp_modes, true) ? $chosen_otp_mode : 'strict'
+                );
             } elseif ($submitted_tab === 'banners') {
                 update_option('tsmb_banner_active', isset($_POST['banner_active']) ? 1 : 0);
                 update_option('tsmb_banner_text', sanitize_text_field(wp_unslash($_POST['banner_text'] ?? '')));
@@ -5479,6 +5565,24 @@ class TSMB_Admin
                                     <td>
                                         <textarea name="trusted_proxy_ips" id="trusted_proxy_ips" rows="2" class="regular-text code" placeholder="127.0.0.1"><?php echo esc_textarea((string) get_option('tsmb_trusted_proxy_ips', '')); ?></textarea>
                                         <p class="description">Comma/newline separated proxy peer IPs allowed to forward the chosen header. Fails closed (ignores proxy headers) when left empty.</p>
+                                    </td>
+                                </tr>
+                            </table>
+
+                            <hr style="margin:24px 0;" />
+
+                            <h3>Staging &amp; QA Registration OTP Policy</h3>
+                            <table class="form-table">
+                                <tr>
+                                    <th scope="row"><label for="staging_otp_mode">Staging Registration Mode</label></th>
+                                    <td>
+                                        <?php $cur_otp_mode = sanitize_key((string) get_option('tsmb_staging_otp_mode', 'strict')); ?>
+                                        <select name="staging_otp_mode" id="staging_otp_mode">
+                                            <option value="strict" <?php selected($cur_otp_mode, 'strict'); ?>>Strict Email OTP (Default — returns HTTP 503 if SMTP fails)</option>
+                                            <option value="expose_otp" <?php selected($cur_otp_mode, 'expose_otp'); ?>>Staging QA: Send Email + Return Test OTP Hint to App</option>
+                                            <option value="auto_verify" <?php selected($cur_otp_mode, 'auto_verify'); ?>>Staging QA: Auto-Activate Account Immediately (Bypass Email OTP)</option>
+                                        </select>
+                                        <p class="description"><strong>Production Safe:</strong> Automatically forced to <code>strict</code> on <code>thrivingskill.com</code>. Only honored on <code>staging.*</code> or local/development environments.</p>
                                     </td>
                                 </tr>
                             </table>

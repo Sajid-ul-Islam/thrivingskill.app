@@ -15,9 +15,13 @@ interface Props {
   regOtpCode: string;
   setRegOtpCode: (v: string) => void;
   isVerifyingEmailOtp: boolean;
+  isResendingEmailOtp: boolean;
+  resendCooldownSeconds: number;
+  stagingOtpHint: string | null;
   errorMessage: string | null;
   setErrorMessage: (v: string | null) => void;
   onVerifyEmailOtp: () => void;
+  onResendEmailOtp: () => void;
   onOpenMailApp: () => void;
   onProceedToSignIn: () => void;
   onSwitchToSetPassword: () => void;
@@ -35,9 +39,13 @@ export const AuthRegisterSuccessView: React.FC<Props> = ({
   regOtpCode,
   setRegOtpCode,
   isVerifyingEmailOtp,
+  isResendingEmailOtp,
+  resendCooldownSeconds,
+  stagingOtpHint,
   errorMessage,
   setErrorMessage,
   onVerifyEmailOtp,
+  onResendEmailOtp,
   onOpenMailApp,
   onProceedToSignIn,
   onSwitchToSetPassword,
@@ -174,6 +182,38 @@ export const AuthRegisterSuccessView: React.FC<Props> = ({
               ? '৬-ডিজিটের ইমেইল ভেরিফিকেশন কোড লিখুন'
               : 'Enter 6-Digit Email Verification Code'}
           </Text>
+          {stagingOtpHint ? (
+            <View
+              style={[
+                styles.stagingOtpBanner,
+                {
+                  backgroundColor: isDark ? 'rgba(16, 47, 83, 0.35)' : '#EFF6FF',
+                  borderColor: colors.primary,
+                },
+              ]}
+            >
+              <Text style={[styles.stagingOtpBannerText, { color: colors.text }]} selectable>
+                {isBangla
+                  ? `স্টেজিং টেস্ট ইমেইল কোড: ${stagingOtpHint}`
+                  : `Staging QA Email Code: ${stagingOtpHint}`}
+              </Text>
+              <TouchableOpacity
+                style={[styles.stagingOtpUseBtn, { backgroundColor: '#102F53' }]}
+                onPress={() => {
+                  triggerHaptic('selection');
+                  setRegOtpCode(stagingOtpHint);
+                  if (errorMessage) setErrorMessage(null);
+                }}
+                activeOpacity={0.85}
+                accessibilityRole="button"
+                accessibilityLabel={isBangla ? 'টেস্ট কোড বসান' : 'Use Staging Email Code'}
+              >
+                <Text style={styles.stagingOtpUseBtnText}>
+                  {isBangla ? 'কোড বসান' : 'Use Code'}
+                </Text>
+              </TouchableOpacity>
+            </View>
+          ) : null}
           <View
             style={[
               styles.inputWrapper,
@@ -217,6 +257,42 @@ export const AuthRegisterSuccessView: React.FC<Props> = ({
               <Text style={[styles.submitButtonText, { color: '#FFFFFF' }]}>
                 {isBangla ? 'কোড ভেরিফাই ও অ্যাকাউন্ট সক্রিয় করুন' : 'Verify Code & Activate Account'}
               </Text>
+            )}
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={[
+              styles.resendCodeButton,
+              {
+                borderColor: colors.border,
+                backgroundColor: colors.surfaceCard,
+                opacity: isResendingEmailOtp || resendCooldownSeconds > 0 ? 0.6 : 1,
+              },
+            ]}
+            onPress={onResendEmailOtp}
+            disabled={isResendingEmailOtp || resendCooldownSeconds > 0}
+            activeOpacity={0.85}
+            accessibilityRole="button"
+            accessibilityState={{ disabled: isResendingEmailOtp || resendCooldownSeconds > 0 }}
+            accessibilityLabel={
+              isBangla ? 'ভেরিফিকেশন ইমেইল পুনরায় পাঠান' : 'Resend Verification Email'
+            }
+          >
+            {isResendingEmailOtp ? (
+              <ActivityIndicator color={colors.primary} size="small" />
+            ) : (
+              <>
+                <Ionicons name="refresh-outline" size={16} color={colors.primary} />
+                <Text style={[styles.resendCodeText, { color: colors.primary }]}>
+                  {resendCooldownSeconds > 0
+                    ? isBangla
+                      ? `ইমেইল কোড পুনরায় পাঠান (${resendCooldownSeconds}s)`
+                      : `Resend Email Code (${resendCooldownSeconds}s)`
+                    : isBangla
+                      ? 'ভেরিফিকেশন ইমেইল পুনরায় পাঠান'
+                      : 'Resend Verification Email'}
+                </Text>
+              </>
             )}
           </TouchableOpacity>
         </View>

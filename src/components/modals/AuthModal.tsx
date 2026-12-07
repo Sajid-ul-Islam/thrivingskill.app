@@ -880,9 +880,13 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                     regOtpCode={state.regOtpCode}
                     setRegOtpCode={state.setRegOtpCode}
                     isVerifyingEmailOtp={state.isVerifyingEmailOtp}
+                    isResendingEmailOtp={state.isResendingEmailOtp}
+                    resendCooldownSeconds={state.resendCooldownSeconds}
+                    stagingOtpHint={state.stagingOtpHint}
                     errorMessage={state.errorMessage}
                     setErrorMessage={state.setErrorMessage}
                     onVerifyEmailOtp={state.handleVerifyEmailOtp}
+                    onResendEmailOtp={state.handleResendEmailOtp}
                     onOpenMailApp={state.handleOpenMailApp}
                     onProceedToSignIn={() => {
                       triggerHaptic('selection');

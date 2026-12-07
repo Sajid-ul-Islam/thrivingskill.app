@@ -1195,4 +1195,82 @@ final class TsMobileBridgeTest extends TestCase
         $this->assertSame(200, $uniformRes->get_data()['code']);
         $this->assertSame('success', $uniformRes->get_data()['status']);
     }
+
+    public function test_register_and_resend_surface_503_on_mail_failure_and_enforce_production_strict_otp(): void
+    {
+        // Even if tsmb_staging_otp_mode is set to auto_verify in DB, production domain forces strict mode
+        TSMB_Test_State::$site_url = 'https://thrivingskill.com';
+        update_option('tsmb_staging_otp_mode', 'auto_verify');
+        $this->assertSame('strict', TSMB_Security::get_staging_otp_mode());
+
+        // When wp_mail fails in strict mode, register_user returns 503 and clears pending transient
+        TSMB_Test_State::$wp_mail_should_fail = true;
+        $failRes = TSMB_Rest_API::register_user(new WP_REST_Request([
+            'email'    => 'nomail@example.com',
+            'username' => 'nomailuser',
+            'password' => 'StrongPassword123!',
+        ]));
+        $this->assertInstanceOf(WP_Error::class, $failRes);
+        $this->assertSame('registration_email_delivery_failed', $failRes->get_error_code());
+        $this->assertSame(503, $failRes->get_error_data()['status']);
+
+        // When wp_mail succeeds first, then fails on resend, resend_registration returns 503
+        TSMB_Test_State::$wp_mail_should_fail = false;
+        $okRes = TSMB_Rest_API::register_user(new WP_REST_Request([
+            'email'    => 'pending@example.com',
+            'username' => 'pendinguser',
+            'password' => 'StrongPassword123!',
+        ]));
+        $this->assertInstanceOf(WP_REST_Response::class, $okRes);
+
+        TSMB_Test_State::$wp_mail_should_fail = true;
+        $resendFail = TSMB_Rest_API::resend_registration(new WP_REST_Request([
+            'email' => 'pending@example.com',
+        ]));
+        $this->assertInstanceOf(WP_Error::class, $resendFail);
+        $this->assertSame('registration_email_delivery_failed', $resendFail->get_error_code());
+        $this->assertSame(503, $resendFail->get_error_data()['status']);
+    }
+
+    public function test_staging_otp_modes_expose_otp_and_auto_verify_only_on_staging(): void
+    {
+        TSMB_Test_State::$site_url = 'https://staging.thrivingskill.com';
+        TSMB_Test_State::$wp_mail_should_fail = true;
+
+        // 1. expose_otp mode returns staging_verification_otp even when staging SMTP fails
+        update_option('tsmb_staging_otp_mode', 'expose_otp');
+        $this->assertSame('expose_otp', TSMB_Security::get_staging_otp_mode());
+        $exposeRes = TSMB_Rest_API::register_user(new WP_REST_Request([
+            'email'    => 'qatester@example.com',
+            'username' => 'qatester',
+            'password' => 'StrongPassword123!',
+        ]));
+        $this->assertInstanceOf(WP_REST_Response::class, $exposeRes);
+        $exposeData = $exposeRes->get_data();
+        $this->assertSame('verification_required', $exposeData['status']);
+        $this->assertMatchesRegularExpression('/^\d{6}$/', (string) ($exposeData['staging_verification_otp'] ?? ''));
+
+        $verifyRes = TSMB_Rest_API::verify_registration(new WP_REST_Request([
+            'email' => 'qatester@example.com',
+            'otp'   => $exposeData['staging_verification_otp'],
+        ]));
+        $this->assertInstanceOf(WP_REST_Response::class, $verifyRes);
+        $this->assertNotEmpty($verifyRes->get_data()['token']);
+
+        // 2. auto_verify mode creates subscriber and issues token immediately without email OTP
+        update_option('tsmb_staging_otp_mode', 'auto_verify');
+        $this->assertSame('auto_verify', TSMB_Security::get_staging_otp_mode());
+        $autoRes = TSMB_Rest_API::register_user(new WP_REST_Request([
+            'email'    => 'autostaging@example.com',
+            'username' => 'autostaging',
+            'password' => 'StrongPassword123!',
+            'name'     => 'Auto Staging QA',
+        ]));
+        $this->assertInstanceOf(WP_REST_Response::class, $autoRes);
+        $autoData = $autoRes->get_data();
+        $this->assertSame('success', $autoData['status']);
+        $this->assertFalse($autoData['requires_verification']);
+        $this->assertTrue($autoData['auto_verified']);
+        $this->assertNotEmpty($autoData['token']);
+    }
 }

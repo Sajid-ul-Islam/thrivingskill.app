@@ -13,6 +13,12 @@ export interface TokenResponse {
 
 export type SessionValidationStatus = 'valid' | 'invalid' | 'offline';
 
+/**
+ * Extended 30-second timeout for email/SMTP-backed auth endpoints (registration email OTP,
+ * resend email OTP, and password reset emails) so slow SMTP handshakes do not abort at 15s.
+ */
+export const AUTH_MAIL_TIMEOUT_MS = 30000;
+
 export function isValidSessionTokenFormat(token?: string | null): token is string {
   return (
     typeof token === 'string' && token.trim().length > 0 && !token.trim().startsWith('ts_session_')
@@ -305,12 +311,14 @@ export class AuthService {
       try {
         return await HttpClient.post(Endpoints.COMPANION.REGISTER, payload, {
           skipAuth: true,
+          timeoutMs: AUTH_MAIL_TIMEOUT_MS,
         });
       } catch (companionErr: any) {
         // Fall back to LearnPress native registration endpoint only if companion route is absent (404/rest_no_route)
         if (companionErr?.status === 404 || companionErr?.code === 'rest_no_route') {
           return await HttpClient.post(Endpoints.LEARNPRESS.TOKEN_REGISTER, payload, {
             skipAuth: true,
+            timeoutMs: AUTH_MAIL_TIMEOUT_MS,
           });
         }
         throw companionErr;
@@ -357,7 +365,7 @@ export class AuthService {
           email: email.trim().toLowerCase(),
           otp: otp.trim(),
         },
-        { skipAuth: true }
+        { skipAuth: true, timeoutMs: AUTH_MAIL_TIMEOUT_MS }
       );
       if (res?.token) {
         HttpClient.setAuthToken(res.token);
@@ -393,6 +401,7 @@ export class AuthService {
     message?: string;
     expires_in?: number;
     dev_verification_otp?: string;
+    staging_verification_otp?: string;
   }> {
     try {
       return await HttpClient.post<any>(
@@ -400,7 +409,7 @@ export class AuthService {
         {
           email: email.trim().toLowerCase(),
         },
-        { skipAuth: true }
+        { skipAuth: true, timeoutMs: AUTH_MAIL_TIMEOUT_MS }
       );
     } catch (err: any) {
       if (isTimeoutError(err)) {
@@ -430,7 +439,7 @@ export class AuthService {
     return HttpClient.post(
       Endpoints.LEARNPRESS.USER_RESET_PASSWORD,
       { user_login: email.trim() },
-      { skipAuth: true }
+      { skipAuth: true, timeoutMs: AUTH_MAIL_TIMEOUT_MS }
     );
   }
 
@@ -457,7 +466,7 @@ export class AuthService {
           key: cleanKey,
           password: newPassword,
         },
-        { skipAuth: true }
+        { skipAuth: true, timeoutMs: AUTH_MAIL_TIMEOUT_MS }
       );
       return true;
     } catch (err: any) {

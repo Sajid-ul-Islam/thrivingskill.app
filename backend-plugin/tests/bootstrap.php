@@ -208,6 +208,8 @@ final class TSMB_Test_State
     public static bool $simulate_stuck_pagination = false;
     public static bool $is_admin = false;
     public static bool $allow_redirect_throw = false;
+    public static string $site_url = 'https://thrivingskill.com';
+    public static bool $wp_mail_should_fail = false;
 
     public static function reset(): void
     {
@@ -244,6 +246,8 @@ final class TSMB_Test_State
         self::$wc_query_count     = 0;
         self::$simulate_stuck_pagination = false;
         self::$is_admin           = false;
+        self::$site_url           = 'https://thrivingskill.com';
+        self::$wp_mail_should_fail = false;
         $_SERVER                 = ['REMOTE_ADDR' => '198.51.100.10'];
         $_GET                    = [];
         $_POST                   = [];
@@ -1060,7 +1064,7 @@ function current_datetime() { return new DateTimeImmutable('now', new DateTimeZo
 
 function home_url($path = '/'): string
 {
-    return 'https://thrivingskill.com/' . ltrim((string) $path, '/');
+    return rtrim(TSMB_Test_State::$site_url, '/') . '/' . ltrim((string) $path, '/');
 }
 
 function add_query_arg($key, $val, $url): string
@@ -1355,6 +1359,9 @@ function current_user_can($cap): bool { return user_can(get_current_user_id(), $
 
 function wp_mail($to, $subject, $message): bool
 {
+    if (TSMB_Test_State::$wp_mail_should_fail) {
+        return false;
+    }
     TSMB_Test_State::$sent_emails[] = compact('to', 'subject', 'message');
     return true;
 }

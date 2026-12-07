@@ -10,6 +10,7 @@ import React, {
 import { AppState } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { WpUser } from '../types';
+import { Env } from '../config/env';
 import { UserProfile, UserService } from '../services/api/userService';
 import { HttpClient } from '../services/api/httpClient';
 import {
@@ -86,6 +87,7 @@ interface AuthContextType {
     autoLoggedIn: boolean;
     message?: string;
     devVerificationOtp?: string;
+    assignedUsername?: string;
   } | void>;
   verifyRegistrationOtp: (email: string, otp: string) => Promise<void>;
   confirmPasswordReset: (login: string, key: string, newPassword: string) => Promise<void>;
@@ -508,6 +510,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     autoLoggedIn: boolean;
     message?: string;
     devVerificationOtp?: string;
+    assignedUsername?: string;
   }> => {
     setIsLoading(true);
     try {
@@ -520,17 +523,44 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         name: fullName,
       });
 
+      const resolvedUsername =
+        typeof regRes?.username === 'string' && regRes.username.trim().length > 0
+          ? regRes.username.trim()
+          : username;
+
       if (regRes?.requires_verification || regRes?.status === 'verification_required') {
+        const allowNonProdOtpHint = isDevMode || Env.currentEnvironment === 'staging';
+        const rawHint = regRes?.staging_verification_otp ?? regRes?.dev_verification_otp;
         return {
           success: true,
-          emailSent: true,
+          emailSent: regRes?.mail_sent !== false,
           requiresVerification: true,
           autoLoggedIn: false,
           message: typeof regRes.message === 'string' ? regRes.message : undefined,
+          assignedUsername: resolvedUsername,
           devVerificationOtp:
-            isDevMode && typeof regRes.dev_verification_otp === 'string'
-              ? regRes.dev_verification_otp
-              : undefined,
+            allowNonProdOtpHint && typeof rawHint === 'string' ? rawHint : undefined,
+        };
+      }
+
+      if (isValidSessionTokenFormat(regRes?.token)) {
+        HttpClient.setAuthToken(regRes.token);
+        const autoVerifiedUser: WpUser = {
+          id: regRes.user_id || 0,
+          username: resolvedUsername || email.split('@')[0],
+          email: regRes.email || email,
+          displayName:
+            regRes.user_display_name || fullName || resolvedUsername || email.split('@')[0],
+          token: regRes.token,
+          roles: ['subscriber'],
+        };
+        await saveUserSession(autoVerifiedUser, true);
+        return {
+          success: true,
+          emailSent: Boolean(regRes?.mail_sent),
+          requiresVerification: false,
+          autoLoggedIn: true,
+          assignedUsername: resolvedUsername,
         };
       }
 

@@ -16,6 +16,7 @@ import { LearningProvider, useLearning } from '../context/LearningContext';
 import { CoursesService } from '../services/api/coursesService';
 import * as wordpressApi from '../services/wordpressApi';
 import { ProfileLearningAnalytics } from '../components/analytics/ProfileLearningAnalytics';
+import { AuthRegisterSuccessView } from '../components/modals/auth/AuthRegisterSuccessView';
 import { lightColors } from '../theme/colors';
 import { APP_VERSION, APP_VERSION_CODE } from '../config/appVersion';
 
@@ -437,8 +438,8 @@ describe('Full Codebase Audit Regression Fixes', () => {
     expect(Array.isArray(sentryPluginEntry)).toBe(true);
     const [, sentryProps] = sentryPluginEntry as [string, Record<string, unknown>];
     expect(sentryProps.url).toBe('https://sentry.io/');
-    expect(Object.prototype.hasOwnProperty.call(sentryProps, 'organization')).toBe(true);
-    expect(Object.prototype.hasOwnProperty.call(sentryProps, 'project')).toBe(true);
+    expect(sentryProps.organization).not.toBe('');
+    expect(sentryProps.project).not.toBe('');
     expect(sentryProps.authToken).toBeUndefined();
 
     // EAS profile invariants
@@ -452,5 +453,70 @@ describe('Full Codebase Audit Regression Fixes', () => {
 
     expect(easJson.build.preview.env.EXPO_PUBLIC_DEFAULT_ENVIRONMENT).toBe('staging');
     expect(easJson.build.development.env.EXPO_PUBLIC_DEFAULT_ENVIRONMENT).toBe('staging');
+  });
+
+  it('AuthRegisterSuccessView supports email-only OTP resend, cooldown disablement, and staging QA email code fill', async () => {
+    const onResend = jest.fn();
+    const setRegOtpCode = jest.fn();
+    const view = await render(
+      <AuthRegisterSuccessView
+        colors={lightColors}
+        isDark={false}
+        isBangla={false}
+        registeredSuccessEmail="tester@example.com"
+        registeredSuccessUsername="tester123"
+        regEmail=""
+        requiresEmailOtp={true}
+        regOtpCode=""
+        setRegOtpCode={setRegOtpCode}
+        isVerifyingEmailOtp={false}
+        isResendingEmailOtp={false}
+        resendCooldownSeconds={0}
+        stagingOtpHint="654321"
+        errorMessage={null}
+        setErrorMessage={jest.fn()}
+        onVerifyEmailOtp={jest.fn()}
+        onResendEmailOtp={onResend}
+        onOpenMailApp={jest.fn()}
+        onProceedToSignIn={jest.fn()}
+        onSwitchToSetPassword={jest.fn()}
+        onClose={jest.fn()}
+      />
+    );
+
+    fireEvent.press(view.getByText('Resend Verification Email'));
+    expect(onResend).toHaveBeenCalledTimes(1);
+
+    fireEvent.press(view.getByText('Use Code'));
+    expect(setRegOtpCode).toHaveBeenCalledWith('654321');
+
+    await view.rerender(
+      <AuthRegisterSuccessView
+        colors={lightColors}
+        isDark={false}
+        isBangla={false}
+        registeredSuccessEmail="tester@example.com"
+        registeredSuccessUsername="tester123"
+        regEmail=""
+        requiresEmailOtp={true}
+        regOtpCode="654321"
+        setRegOtpCode={setRegOtpCode}
+        isVerifyingEmailOtp={false}
+        isResendingEmailOtp={false}
+        resendCooldownSeconds={45}
+        stagingOtpHint={null}
+        errorMessage={null}
+        setErrorMessage={jest.fn()}
+        onVerifyEmailOtp={jest.fn()}
+        onResendEmailOtp={onResend}
+        onOpenMailApp={jest.fn()}
+        onProceedToSignIn={jest.fn()}
+        onSwitchToSetPassword={jest.fn()}
+        onClose={jest.fn()}
+      />
+    );
+
+    expect(view.getByText('Resend Email Code (45s)')).toBeTruthy();
+    await view.unmount();
   });
 });

@@ -299,6 +299,30 @@ assert(
   'Enforces email uniqueness on registration'
 );
 
+assert(
+  bridgeContent.includes("'registration_email_delivery_failed'") &&
+    bridgeContent.includes("['status' => 503]") &&
+    bridgeContent.includes('public static function get_staging_otp_mode(): string'),
+  'Returns HTTP 503 on email delivery failure in strict mode and enforces production-safe staging email OTP policy'
+);
+
+assert(
+  authServiceContent.includes('AUTH_MAIL_TIMEOUT_MS = 30000'),
+  'AuthService uses 30s timeout for SMTP/email verification endpoints'
+);
+
+const regSuccessViewPath = path.join(
+  __dirname,
+  '../src/components/modals/auth/AuthRegisterSuccessView.tsx'
+);
+const regSuccessViewContent = fs.readFileSync(regSuccessViewPath, 'utf-8');
+assert(
+  regSuccessViewContent.includes('Resend Verification Email') &&
+    regSuccessViewContent.includes('onResendEmailOtp') &&
+    !/\bsms\b/i.test(regSuccessViewContent),
+  'AuthRegisterSuccessView provides Resend Verification Email action with zero SMS references'
+);
+
 // Summary
 console.log(`\n====================================================`);
 if (failed === 0) {
