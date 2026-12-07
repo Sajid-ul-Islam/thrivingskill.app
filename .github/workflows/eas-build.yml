@@ -45,6 +45,25 @@ jobs:
             node scripts/sync_version.js --check
           fi
 
+      - name: Validate Required Release Secrets
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+          STAGING_TEST_USERNAME: ${{ secrets.STAGING_TEST_USERNAME }}
+          STAGING_TEST_PASSWORD: ${{ secrets.STAGING_TEST_PASSWORD }}
+        run: |
+          missing=0
+          if [ -z "$EXPO_TOKEN" ]; then
+            echo "::error::Missing EXPO_TOKEN repository secret required for EAS Build."
+            missing=1
+          fi
+          if [ -z "$STAGING_TEST_USERNAME" ] || [ -z "$STAGING_TEST_PASSWORD" ]; then
+            echo "::error::Missing STAGING_TEST_USERNAME or STAGING_TEST_PASSWORD repository secret required for authenticated Staging release gate."
+            missing=1
+          fi
+          if [ "$missing" -ne 0 ]; then
+            exit 1
+          fi
+
       - name: Verify Expected Staging Plugin Version, v1.3 Endpoints & Authenticated E2E
         env:
           STAGING_BASE_URL: https://staging.thrivingskill.com

@@ -53,7 +53,12 @@ jobs:
           if [ "${GITHUB_EVENT_NAME}" != "workflow_dispatch" ] || [ "${{ inputs.strict_companion }}" != "false" ]; then
             ARGS="$ARGS --strict-companion"
           fi
-          if [ "${GITHUB_EVENT_NAME}" != "workflow_dispatch" ] || [ "${{ inputs.run_journey }}" != "false" ]; then
-            ARGS="$ARGS --journey"
+          if [ -n "$STAGING_TEST_USERNAME" ] && [ -n "$STAGING_TEST_PASSWORD" ]; then
+            if [ "${GITHUB_EVENT_NAME}" != "workflow_dispatch" ] || [ "${{ inputs.run_journey }}" != "false" ]; then
+              ARGS="$ARGS --journey"
+            fi
+          else
+            echo "::warning::STAGING_TEST_USERNAME / STAGING_TEST_PASSWORD secrets not set; skipping authenticated --journey E2E and running read-only companion parity."
+            ARGS="$ARGS --allow-unauthenticated-skip"
           fi
           node scripts/test_layer2_staging_integration.js $ARGS
