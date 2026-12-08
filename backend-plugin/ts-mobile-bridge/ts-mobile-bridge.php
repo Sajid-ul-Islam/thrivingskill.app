@@ -213,6 +213,8 @@ class TSMB_Lifecycle
             'tsmb_trust_proxy_headers',
             'tsmb_trusted_proxy_header',
             'tsmb_trusted_proxy_ips',
+            'tsmb_staging_otp_mode',
+            'tsmb_sender_email',
             self::DB_VERSION_OPTION,
         ];
 
@@ -276,6 +278,8 @@ class TSMB_Security
         add_filter('rest_authentication_errors', [__CLASS__, 'reject_revoked_rest_token'], 999);
         add_action('init', [__CLASS__, 'handle_webview_handoff'], 1);
         add_action('wp_mail_failed', [__CLASS__, 'log_mail_failure']);
+        add_filter('wp_mail_from', [__CLASS__, 'filter_wp_mail_from'], 5);
+        add_filter('wp_mail_from_name', [__CLASS__, 'filter_wp_mail_from_name'], 5);
         add_action('after_password_reset', [__CLASS__, 'on_password_reset'], 10, 1);
         add_action('profile_update', [__CLASS__, 'on_profile_update'], 10, 2);
         add_action('wp_set_password', [__CLASS__, 'on_wp_set_password'], 10, 2);
@@ -469,6 +473,208 @@ class TSMB_Security
     public static function get_last_mail_error(): ?string
     {
         return self::$last_mail_error;
+    }
+
+    public static function extract_registrable_domain(string $host): string
+    {
+        $clean = strtolower(trim($host));
+        $clean = (string) preg_replace('/:\d+$/', '', $clean);
+        foreach (['www.', 'staging.', 'dev.', 'test.', 'preview.'] as $prefix) {
+            if (strpos($clean, $prefix) === 0 && strlen($clean) > strlen($prefix)) {
+                $rest = substr($clean, strlen($prefix));
+                if (strpos($rest, '.') !== false) {
+                    return $rest;
+                }
+            }
+        }
+        return $clean;
+    }
+
+    public static function email_matches_site_domain(string $email): bool
+    {
+        if ($email === '' || !is_email($email) || strpos($email, '@') === false) {
+            return false;
+        }
+        $email_domain = strtolower(substr((string) strrchr($email, '@'), 1));
+        if ($email_domain === '') {
+            return false;
+        }
+        $site_host = '';
+        if (function_exists('home_url')) {
+            $parsed    = parse_url((string) home_url('/'), PHP_URL_HOST);
+            $site_host = is_string($parsed) ? strtolower($parsed) : '';
+        }
+        if ($site_host === '') {
+            return false;
+        }
+        $root_domain = self::extract_registrable_domain($site_host);
+        return $email_domain === $site_host || ($root_domain !== '' && $email_domain === $root_domain);
+    }
+
+    public static function sanitize_sender_display_name(string $raw_name): string
+    {
+        $fallback = 'Thriving Skills';
+        if (function_exists('get_bloginfo')) {
+            $blog_name = trim(wp_strip_all_tags((string) get_bloginfo('name')));
+            if ($blog_name !== '') {
+                $fallback = $blog_name;
+            }
+        }
+        $candidate = trim(wp_strip_all_tags($raw_name));
+        if ($candidate === '' && function_exists('get_option')) {
+            $wc_name = trim(wp_strip_all_tags((string) get_option('woocommerce_email_from_name', '')));
+            if ($wc_name !== '') {
+                $candidate = $wc_name;
+            }
+        }
+        if ($candidate === '') {
+            $candidate = $fallback;
+        }
+        // Strip CR/LF and RFC 5322 angle brackets/quotes to prevent mail header injection.
+        $safe = (string) preg_replace('/[\r\n<>"]+/', '', $candidate);
+        $safe = trim($safe);
+        return $safe !== '' ? $safe : 'Thriving Skills';
+    }
+
+    /**
+     * Resolves an authenticated transactional sender email & display name so subdomain deployments
+     * (e.g. `staging.thrivingskill.com`) do not emit `wordpress@staging.thrivingskill.com`, which
+     * misses FluentSMTP's `@thrivingskill.com` connection mappings and fails Gmail SPF/DMARC checks.
+     *
+     * @return array{email: string, name: string, source: string}
+     */
+    public static function resolve_verified_mail_sender(): array
+    {
+        $explicit_override = sanitize_email((string) get_option('tsmb_sender_email', ''));
+        if ($explicit_override !== '' && is_email($explicit_override)) {
+            return [
+                'email'  => strtolower($explicit_override),
+                'name'   => self::sanitize_sender_display_name(''),
+                'source' => 'tsmb_sender_email',
+            ];
+        }
+
+        $fluent = get_option('fluentmail-settings', []);
+        if (is_array($fluent)) {
+            $connections = isset($fluent['connections']) && is_array($fluent['connections'])
+                ? $fluent['connections']
+                : [];
+            $misc        = isset($fluent['misc']) && is_array($fluent['misc']) ? $fluent['misc'] : [];
+            $preferred_ids = array_filter([
+                (string) ($misc['default_connection'] ?? ''),
+                (string) ($misc['fallback_connection'] ?? ''),
+            ]);
+
+            foreach ($preferred_ids as $conn_id) {
+                if (isset($connections[$conn_id]['provider_settings']) && is_array($connections[$conn_id]['provider_settings'])) {
+                    $ps           = $connections[$conn_id]['provider_settings'];
+                    $sender_email = sanitize_email((string) ($ps['sender_email'] ?? ''));
+                    if ($sender_email !== '' && is_email($sender_email)) {
+                        return [
+                            'email'  => strtolower($sender_email),
+                            'name'   => self::sanitize_sender_display_name((string) ($ps['sender_name'] ?? '')),
+                            'source' => 'fluent_smtp_default',
+                        ];
+                    }
+                }
+            }
+
+            $first_valid_fluent = null;
+            foreach ($connections as $conn) {
+                if (!is_array($conn) || !isset($conn['provider_settings']) || !is_array($conn['provider_settings'])) {
+                    continue;
+                }
+                $ps           = $conn['provider_settings'];
+                $sender_email = sanitize_email((string) ($ps['sender_email'] ?? ''));
+                if ($sender_email === '' || !is_email($sender_email)) {
+                    continue;
+                }
+                $entry = [
+                    'email'  => strtolower($sender_email),
+                    'name'   => self::sanitize_sender_display_name((string) ($ps['sender_name'] ?? '')),
+                    'source' => 'fluent_smtp_connection',
+                ];
+                if (self::email_matches_site_domain($sender_email)) {
+                    return $entry;
+                }
+                if ($first_valid_fluent === null) {
+                    $first_valid_fluent = $entry;
+                }
+            }
+            if ($first_valid_fluent !== null) {
+                return $first_valid_fluent;
+            }
+
+            if (isset($fluent['mappings']) && is_array($fluent['mappings'])) {
+                foreach (array_keys($fluent['mappings']) as $mapped_key) {
+                    $mapped_email = sanitize_email((string) $mapped_key);
+                    if ($mapped_email !== '' && is_email($mapped_email)) {
+                        return [
+                            'email'  => strtolower($mapped_email),
+                            'name'   => self::sanitize_sender_display_name(''),
+                            'source' => 'fluent_smtp_mapping',
+                        ];
+                    }
+                }
+            }
+        }
+
+        foreach (['woocommerce_email_from_address', 'tsmb_support_email', 'admin_email'] as $opt_key) {
+            $candidate = sanitize_email((string) get_option($opt_key, ''));
+            if ($candidate !== '' && self::email_matches_site_domain($candidate)) {
+                return [
+                    'email'  => strtolower($candidate),
+                    'name'   => self::sanitize_sender_display_name(''),
+                    'source' => $opt_key,
+                ];
+            }
+        }
+
+        return [
+            'email'  => '',
+            'name'   => self::sanitize_sender_display_name(''),
+            'source' => 'wp_default',
+        ];
+    }
+
+    public static function build_transactional_mail_headers(): array
+    {
+        $headers = ['Content-Type: text/plain; charset=UTF-8'];
+        $sender  = self::resolve_verified_mail_sender();
+        if ($sender['email'] !== '') {
+            $headers[] = sprintf('From: %s <%s>', $sender['name'], $sender['email']);
+        }
+        return $headers;
+    }
+
+    public static function filter_wp_mail_from($from_email)
+    {
+        $current = is_string($from_email) ? trim($from_email) : '';
+        if ($current !== '' && stripos($current, 'wordpress@') !== 0) {
+            return $from_email;
+        }
+        $fluent = get_option('fluentmail-settings', []);
+        if (
+            $current !== '' &&
+            is_array($fluent) &&
+            isset($fluent['mappings']) &&
+            is_array($fluent['mappings']) &&
+            isset($fluent['mappings'][strtolower($current)])
+        ) {
+            return $from_email;
+        }
+        $sender = self::resolve_verified_mail_sender();
+        return $sender['email'] !== '' ? $sender['email'] : $from_email;
+    }
+
+    public static function filter_wp_mail_from_name($from_name)
+    {
+        $current = is_string($from_name) ? trim($from_name) : '';
+        if ($current !== '' && strcasecmp($current, 'WordPress') !== 0) {
+            return $from_name;
+        }
+        $sender = self::resolve_verified_mail_sender();
+        return $sender['email'] !== '' ? $sender['name'] : $from_name;
     }
 
     public static function should_trust_proxy_headers(): bool
@@ -2564,8 +2770,9 @@ class TSMB_Rest_API
                 $otp
             );
 
-            $mail_begin = microtime(true);
-            $mail_sent = wp_mail($email, $subject, $body);
+            $mail_headers = TSMB_Security::build_transactional_mail_headers();
+            $mail_begin   = microtime(true);
+            $mail_sent    = wp_mail($email, $subject, $body, $mail_headers);
             $mail_elapsed = microtime(true) - $mail_begin;
             if (!$mail_sent) {
                 $err_msg = TSMB_Security::get_last_mail_error() ?: 'wp_mail returned false (SMTP/PHPMailer delivery failure)';
@@ -2834,8 +3041,9 @@ class TSMB_Rest_API
         );
 
         $otp_mode     = TSMB_Security::get_staging_otp_mode();
+        $mail_headers = TSMB_Security::build_transactional_mail_headers();
         $mail_begin   = microtime(true);
-        $mail_sent    = wp_mail($email, $subject, $body);
+        $mail_sent    = wp_mail($email, $subject, $body, $mail_headers);
         $mail_elapsed = microtime(true) - $mail_begin;
         if (!$mail_sent) {
             $err_msg = TSMB_Security::get_last_mail_error() ?: 'wp_mail returned false (SMTP/PHPMailer delivery failure)';
@@ -3890,7 +4098,8 @@ class TSMB_Rest_API
                     $team_size,
                     $notes !== '' ? $notes : 'N/A',
                     $now_gmt
-                )
+                ),
+                TSMB_Security::build_transactional_mail_headers()
             );
         }
 
@@ -4045,7 +4254,8 @@ class TSMB_Rest_API
                     $course_id > 0 ? (string) $course_id : 'N/A',
                     $subject,
                     $message
-                )
+                ),
+                TSMB_Security::build_transactional_mail_headers()
             );
         }
 
@@ -4904,6 +5114,8 @@ class TSMB_Admin
                     'tsmb_staging_otp_mode',
                     in_array($chosen_otp_mode, $allowed_otp_modes, true) ? $chosen_otp_mode : 'strict'
                 );
+                $raw_sender_override = trim(sanitize_email(wp_unslash($_POST['sender_email_override'] ?? '')));
+                update_option('tsmb_sender_email', ($raw_sender_override !== '' && is_email($raw_sender_override)) ? strtolower($raw_sender_override) : '');
             } elseif ($submitted_tab === 'banners') {
                 update_option('tsmb_banner_active', isset($_POST['banner_active']) ? 1 : 0);
                 update_option('tsmb_banner_text', sanitize_text_field(wp_unslash($_POST['banner_text'] ?? '')));
@@ -5571,8 +5783,22 @@ class TSMB_Admin
 
                             <hr style="margin:24px 0;" />
 
-                            <h3>Staging &amp; QA Registration OTP Policy</h3>
+                            <h3>Transactional Email &amp; Staging QA OTP Policy</h3>
                             <table class="form-table">
+                                <tr>
+                                    <th scope="row"><label for="sender_email_override">Transactional Sender Email (From)</label></th>
+                                    <td>
+                                        <?php
+                                        $saved_sender_override = (string) get_option('tsmb_sender_email', '');
+                                        $resolved_sender       = TSMB_Security::resolve_verified_mail_sender();
+                                        ?>
+                                        <input name="sender_email_override" id="sender_email_override" type="email" value="<?php echo esc_attr($saved_sender_override); ?>" class="regular-text" placeholder="Auto-detect from FluentSMTP / WooCommerce" />
+                                        <p class="description">
+                                            Active sender: <code><?php echo esc_html($resolved_sender['email'] !== '' ? ($resolved_sender['name'] . ' <' . $resolved_sender['email'] . '>') : 'WordPress default'); ?></code>
+                                            (source: <code><?php echo esc_html($resolved_sender['source']); ?></code>). Prevents subdomain mismatch (e.g. <code>wordpress@staging.thrivingskill.com</code>) against FluentSMTP &amp; Gmail SPF/DMARC.
+                                        </p>
+                                    </td>
+                                </tr>
                                 <tr>
                                     <th scope="row"><label for="staging_otp_mode">Staging Registration Mode</label></th>
                                     <td>

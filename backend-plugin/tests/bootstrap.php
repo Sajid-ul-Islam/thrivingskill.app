@@ -1357,12 +1357,12 @@ function user_can($uid, $cap): bool
 }
 function current_user_can($cap): bool { return user_can(get_current_user_id(), $cap); }
 
-function wp_mail($to, $subject, $message): bool
+function wp_mail($to, $subject, $message, $headers = '', $attachments = []): bool
 {
     if (TSMB_Test_State::$wp_mail_should_fail) {
         return false;
     }
-    TSMB_Test_State::$sent_emails[] = compact('to', 'subject', 'message');
+    TSMB_Test_State::$sent_emails[] = compact('to', 'subject', 'message', 'headers', 'attachments');
     return true;
 }
 

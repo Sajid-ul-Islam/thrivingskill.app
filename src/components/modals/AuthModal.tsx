@@ -326,58 +326,54 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                 </View>
               </View>
 
-              <Text
-                style={[
-                  styles.title,
-                  {
-                    color: colors.text,
-                    marginTop: state.isKeyboardVisible ? 2 : 0,
-                    marginBottom: state.isKeyboardVisible ? 8 : 6,
-                  },
-                ]}
-              >
-                {state.mode === 'login'
-                  ? isBangla
-                    ? 'স্বাগতম, প্রফেশনাল'
-                    : 'Welcome Back, Professional'
-                  : state.mode === 'register'
-                    ? isBangla
-                      ? 'ফ্রি অ্যাকাউন্ট তৈরি করুন'
-                      : 'Create Your Free Account'
-                    : state.mode === 'register_success'
+              {state.mode !== 'register_success' && (
+                <>
+                  <Text
+                    style={[
+                      styles.title,
+                      {
+                        color: colors.text,
+                        marginTop: state.isKeyboardVisible ? 2 : 0,
+                        marginBottom: state.isKeyboardVisible ? 8 : 6,
+                      },
+                    ]}
+                  >
+                    {state.mode === 'login'
                       ? isBangla
-                        ? 'রেজিস্ট্রেশন সম্পন্ন হয়েছে!'
-                        : 'Registration Successful!'
-                      : state.mode === 'set_password'
+                        ? 'স্বাগতম, প্রফেশনাল'
+                        : 'Welcome Back, Professional'
+                      : state.mode === 'register'
                         ? isBangla
-                          ? 'পাসওয়ার্ড সেট করুন'
-                          : 'Set Your Account Password'
-                        : isBangla
-                          ? 'পাসওয়ার্ড রিসেট'
-                          : 'Reset Your Password'}
-              </Text>
-              {!state.isKeyboardVisible && (
-                <Text style={[styles.subtitle, { color: colors.textMuted }]}>
-                  {state.mode === 'login'
-                    ? isBangla
-                      ? 'আপনার কোর্স, সার্টিফিকেট এবং লার্নিং ট্র্যাক এক্সেস করতে সাইন ইন করুন।'
-                      : 'Sign in to access your masterclasses, certificates, and learning track.'
-                    : state.mode === 'register'
-                      ? isBangla
-                        ? 'আপনার অনন্য ইমেইল এবং পছন্দের ইউজারনেম দিয়ে সহজেই যুক্ত হোন।'
-                        : 'Sign up with your unique email and an optional username.'
-                      : state.mode === 'register_success'
-                        ? isBangla
-                          ? 'আপনার অ্যাকাউন্টের একটি নিশ্চিতকরণ ইমেইল পাঠানো হয়েছে।'
-                          : 'A confirmation & activation email has been sent to your registered address.'
+                          ? 'ফ্রি অ্যাকাউন্ট তৈরি করুন'
+                          : 'Create Your Free Account'
                         : state.mode === 'set_password'
                           ? isBangla
-                            ? 'ভেরিফিকেশন লিংক থেকে পাসওয়ার্ড সেট করুন।'
-                            : 'Enter your email link details to set your new password.'
+                            ? 'পাসওয়ার্ড সেট করুন'
+                            : 'Set Your Account Password'
                           : isBangla
-                            ? 'আপনার ইমেইল বা ইউজারনেম লিখুন।'
-                            : 'Enter your username or email address and we will email you a password setup link.'}
-                </Text>
+                            ? 'পাসওয়ার্ড রিসেট'
+                            : 'Reset Your Password'}
+                  </Text>
+                  {!state.isKeyboardVisible && (
+                    <Text style={[styles.subtitle, { color: colors.textMuted }]}>
+                      {state.mode === 'login'
+                        ? isBangla
+                          ? 'আপনার কোর্স, সার্টিফিকেট এবং লার্নিং ট্র্যাক এক্সেস করতে সাইন ইন করুন।'
+                          : 'Sign in to access your masterclasses, certificates, and learning track.'
+                        : state.mode === 'register'
+                          ? isBangla
+                            ? 'আপনার অনন্য ইমেইল এবং পছন্দের ইউজারনেম দিয়ে সহজেই যুক্ত হোন।'
+                            : 'Sign up with your unique email and an optional username.'
+                          : state.mode === 'set_password'
+                            ? isBangla
+                              ? 'ভেরিফিকেশন লিংক থেকে পাসওয়ার্ড সেট করুন।'
+                              : 'Enter your email link details to set your new password.'
+                            : isBangla
+                              ? 'আপনার ইমেইল বা ইউজারনেম লিখুন।'
+                              : 'Enter your username or email address and we will email you a password setup link.'}
+                    </Text>
+                  )}
+                </>
               )}
 
               {state.mode === 'set_password' && (
@@ -905,6 +901,8 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                       );
                       state.setMode('set_password');
                     }}
+                    onEditRegistration={state.handleEditRegistration}
+                    isDismissible={isDismissible}
                     onClose={onClose}
                   />
                 ) : (

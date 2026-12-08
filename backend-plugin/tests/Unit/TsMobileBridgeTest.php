@@ -1273,4 +1273,68 @@ final class TsMobileBridgeTest extends TestCase
         $this->assertTrue($autoData['auto_verified']);
         $this->assertNotEmpty($autoData['token']);
     }
+
+    public function test_subdomain_staging_resolves_verified_fluent_smtp_and_root_domain_sender(): void
+    {
+        TSMB_Test_State::$site_url = 'https://staging.thrivingskill.com';
+
+        // Never adopt a third-party webmail admin_email (e.g. @gmail.com) as From: (DMARC failure)
+        update_option('admin_email', 'thrivingskillsltd@gmail.com');
+        $this->assertSame('', TSMB_Security::resolve_verified_mail_sender()['email']);
+        $this->assertSame(
+            'wordpress@staging.thrivingskill.com',
+            TSMB_Security::filter_wp_mail_from('wordpress@staging.thrivingskill.com')
+        );
+
+        // WooCommerce root-domain sender (@thrivingskill.com) IS adopted on staging.thrivingskill.com
+        update_option('woocommerce_email_from_address', 'support@thrivingskill.com');
+        update_option('woocommerce_email_from_name', 'Thriving Skills');
+        $wcSender = TSMB_Security::resolve_verified_mail_sender();
+        $this->assertSame('support@thrivingskill.com', $wcSender['email']);
+        $this->assertSame('Thriving Skills', $wcSender['name']);
+
+        // FluentSMTP configured connection takes priority over WooCommerce fallback
+        update_option('fluentmail-settings', [
+            'connections' => [
+                'conn_1' => [
+                    'provider_settings' => [
+                        'sender_email' => 'noreply@thrivingskill.com',
+                        'sender_name'  => 'Thriving Skills Verification',
+                    ],
+                ],
+            ],
+            'mappings' => [
+                'noreply@thrivingskill.com' => 'conn_1',
+            ],
+            'misc' => [
+                'default_connection' => 'conn_1',
+            ],
+        ]);
+
+        $fluentSender = TSMB_Security::resolve_verified_mail_sender();
+        $this->assertSame('noreply@thrivingskill.com', $fluentSender['email']);
+        $this->assertSame('Thriving Skills Verification', $fluentSender['name']);
+        $this->assertSame(
+            'noreply@thrivingskill.com',
+            TSMB_Security::filter_wp_mail_from('wordpress@staging.thrivingskill.com')
+        );
+        // Custom non-default From addresses from other plugins remain untouched
+        $this->assertSame(
+            'billing@thrivingskill.com',
+            TSMB_Security::filter_wp_mail_from('billing@thrivingskill.com')
+        );
+
+        // Verify register_user passes explicit From header matching FluentSMTP sender
+        TSMB_Test_State::$sent_emails = [];
+        $regRes = TSMB_Rest_API::register_user(new WP_REST_Request([
+            'email'    => 'learner@gmail.com',
+            'username' => '',
+            'password' => 'StrongPassword123!',
+        ]));
+        $this->assertInstanceOf(WP_REST_Response::class, $regRes);
+        $this->assertCount(1, TSMB_Test_State::$sent_emails);
+        $sentHeaders = TSMB_Test_State::$sent_emails[0]['headers'];
+        $this->assertIsArray($sentHeaders);
+        $this->assertContains('From: Thriving Skills Verification <noreply@thrivingskill.com>', $sentHeaders);
+    }
 }

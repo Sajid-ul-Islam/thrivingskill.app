@@ -261,16 +261,16 @@ export function useAuthModalState({
     const finalUsername =
       typeof regRes?.assignedUsername === 'string' && regRes.assignedUsername.trim().length > 0
         ? regRes.assignedUsername.trim()
-        : assignedUsername;
+        : assignedUsername || trimmedEmail.split('@')[0];
 
-    setRegFullName('');
-    setRegUsername('');
-    setRegEmail('');
-    setRegPhone('');
     setRegPassword('');
     setTouched({});
 
     if (!needsOtp && regRes?.autoLoggedIn) {
+      setRegFullName('');
+      setRegUsername('');
+      setRegEmail('');
+      setRegPhone('');
       setStagingOtpHint(null);
       setRequiresEmailOtp(false);
       triggerHaptic('success');
@@ -284,6 +284,13 @@ export function useAuthModalState({
       return;
     }
 
+    if (!needsOtp) {
+      setRegFullName('');
+      setRegUsername('');
+      setRegEmail('');
+      setRegPhone('');
+    }
+
     setRegisteredSuccessEmail(trimmedEmail);
     setRegisteredSuccessUsername(finalUsername);
     setRequiresEmailOtp(needsOtp);
@@ -292,7 +299,9 @@ export function useAuthModalState({
     );
     setRegOtpCode('');
     startResendCooldown(0);
+    setInfoMessage(null);
     setMode('register_success');
+    scrollViewRef.current?.scrollTo({ y: 0, animated: false });
     triggerHaptic('success');
     showToast({
       message: isBangla
@@ -304,6 +313,18 @@ export function useAuthModalState({
           : '🎉 Registration completed! Confirmation email sent.',
       type: 'success',
     });
+  };
+
+  const handleEditRegistration = () => {
+    triggerHaptic('selection');
+    if (registeredSuccessEmail && !regEmail) {
+      setRegEmail(registeredSuccessEmail);
+    }
+    setRegOtpCode('');
+    setErrorMessage(null);
+    setInfoMessage(null);
+    setMode('register');
+    scrollViewRef.current?.scrollTo({ y: 0, animated: false });
   };
 
   const handleRegister = async () => {
@@ -362,7 +383,7 @@ export function useAuthModalState({
 
     setErrorMessage(null);
     setIsRegistering(true);
-    const chosenUsername = trimmedUsername || generateUsernameFromEmail(trimmedEmail);
+    const chosenUsername = trimmedUsername;
 
     try {
       const regRes = await register(
@@ -404,7 +425,10 @@ export function useAuthModalState({
           return;
         }
         try {
-          const retryUsername = `${chosenUsername}${Math.floor(10 + Math.random() * 90)}`;
+          const baseSeed = chosenUsername || generateUsernameFromEmail(trimmedEmail);
+          const retryUsername = chosenUsername
+            ? `${baseSeed}${Math.floor(10 + Math.random() * 90)}`
+            : baseSeed;
           const retryRes = await register(
             retryUsername,
             trimmedEmail,
@@ -548,6 +572,10 @@ export function useAuthModalState({
         message: isBangla ? 'অ্যাকাউন্ট ভেরিফাই ও সক্রিয় হয়েছে!' : 'Account verified and activated!',
         type: 'success',
       });
+      setRegFullName('');
+      setRegUsername('');
+      setRegEmail('');
+      setRegPhone('');
       setRegOtpCode('');
       setStagingOtpHint(null);
       setRequiresEmailOtp(false);
@@ -560,6 +588,7 @@ export function useAuthModalState({
             ? 'ভেরিফিকেশন কোডটি সঠিক নয় বা মেয়াদ শেষ হয়েছে।'
             : 'Verification code is invalid or expired. Please try again.')
       );
+      scrollViewRef.current?.scrollTo({ y: 0, animated: true });
     } finally {
       setIsVerifyingEmailOtp(false);
     }
@@ -589,6 +618,7 @@ export function useAuthModalState({
         : 'A new 6-digit verification code has been emailed to you.';
       setInfoMessage(sentMsg);
       showToast({ message: sentMsg, type: 'success' });
+      scrollViewRef.current?.scrollTo({ y: 0, animated: true });
     } catch (err: any) {
       triggerHaptic('error');
       const code = String(err?.code || err?.data?.code || '');
@@ -606,6 +636,7 @@ export function useAuthModalState({
               : 'Could not resend verification email. Please try again.')
         );
       }
+      scrollViewRef.current?.scrollTo({ y: 0, animated: true });
     } finally {
       setIsResendingEmailOtp(false);
     }
@@ -685,6 +716,7 @@ export function useAuthModalState({
     handleSetNewPassword,
     handleVerifyEmailOtp,
     handleResendEmailOtp,
+    handleEditRegistration,
     isLoading,
   };
 }

@@ -455,8 +455,9 @@ describe('Full Codebase Audit Regression Fixes', () => {
     expect(easJson.build.development.env.EXPO_PUBLIC_DEFAULT_ENVIRONMENT).toBe('staging');
   });
 
-  it('AuthRegisterSuccessView supports email-only OTP resend, cooldown disablement, and staging QA email code fill', async () => {
+  it('AuthRegisterSuccessView supports email-only OTP resend, cooldown disablement, edit-email recovery, and staging QA email code fill', async () => {
     const onResend = jest.fn();
+    const onEditRegistration = jest.fn();
     const setRegOtpCode = jest.fn();
     const view = await render(
       <AuthRegisterSuccessView
@@ -480,15 +481,25 @@ describe('Full Codebase Audit Regression Fixes', () => {
         onOpenMailApp={jest.fn()}
         onProceedToSignIn={jest.fn()}
         onSwitchToSetPassword={jest.fn()}
+        onEditRegistration={onEditRegistration}
+        isDismissible={false}
         onClose={jest.fn()}
       />
     );
+
+    expect(view.getByText('Verify Your Email Address')).toBeTruthy();
+    expect(view.queryByText('3. Tap Link or Sign In')).toBeNull();
+    expect(view.queryByText('Proceed to Sign In')).toBeNull();
+    expect(view.queryByText('Verify Later, Continue Browsing')).toBeNull();
 
     fireEvent.press(view.getByText('Resend Verification Email'));
     expect(onResend).toHaveBeenCalledTimes(1);
 
     fireEvent.press(view.getByText('Use Code'));
     expect(setRegOtpCode).toHaveBeenCalledWith('654321');
+
+    fireEvent.press(view.getByText('Wrong email? Go back & edit'));
+    expect(onEditRegistration).toHaveBeenCalledTimes(1);
 
     await view.rerender(
       <AuthRegisterSuccessView
@@ -512,11 +523,14 @@ describe('Full Codebase Audit Regression Fixes', () => {
         onOpenMailApp={jest.fn()}
         onProceedToSignIn={jest.fn()}
         onSwitchToSetPassword={jest.fn()}
+        onEditRegistration={onEditRegistration}
+        isDismissible={true}
         onClose={jest.fn()}
       />
     );
 
     expect(view.getByText('Resend Email Code (45s)')).toBeTruthy();
+    expect(view.getByText('Verify Later, Continue Browsing')).toBeTruthy();
     await view.unmount();
   });
 });

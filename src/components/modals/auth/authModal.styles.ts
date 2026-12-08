@@ -720,7 +720,7 @@ export const authModalStyles = StyleSheet.create({
   keyEntryLink: {
     paddingVertical: 6,
     paddingHorizontal: 10,
-    minHeight: 36,
+    minHeight: MIN_TOUCH_TARGET,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -771,9 +771,9 @@ export const authModalStyles = StyleSheet.create({
     fontWeight: '700',
   },
   stagingOtpUseBtn: {
-    minHeight: 36,
-    paddingHorizontal: 12,
-    paddingVertical: 6,
+    minHeight: MIN_TOUCH_TARGET,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
     borderRadius: 8,
     alignItems: 'center',
     justifyContent: 'center',

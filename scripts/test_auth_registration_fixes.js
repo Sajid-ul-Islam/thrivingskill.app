@@ -122,11 +122,14 @@ assert(
   'Declares log_mail_failure method to capture SMTP/PHPMailer errors'
 );
 
-// Verify wp_mail result checking and logging in register_user
+// Verify wp_mail result checking, verified sender headers, and logging in register_user
 assert(
-  bridgeContent.includes('$mail_sent = wp_mail($email, $subject, $body);') &&
+  bridgeContent.includes('$mail_sent    = wp_mail($email, $subject, $body, $mail_headers);') &&
+  bridgeContent.includes('TSMB_Security::build_transactional_mail_headers()') &&
+  bridgeContent.includes('public static function resolve_verified_mail_sender(): array') &&
+  bridgeContent.includes("add_filter('wp_mail_from', [__CLASS__, 'filter_wp_mail_from'], 5)") &&
   bridgeContent.includes('if (!$mail_sent)'),
-  'Checks wp_mail return boolean and logs error on delivery failure'
+  'Checks wp_mail return boolean, passes verified From headers (FluentSMTP/root-domain aware), and logs delivery failures'
 );
 
 // Verify /resend-registration route

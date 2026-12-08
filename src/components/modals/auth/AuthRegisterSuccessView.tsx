@@ -25,6 +25,8 @@ interface Props {
   onOpenMailApp: () => void;
   onProceedToSignIn: () => void;
   onSwitchToSetPassword: () => void;
+  onEditRegistration?: () => void;
+  isDismissible?: boolean;
   onClose: () => void;
 }
 
@@ -49,6 +51,8 @@ export const AuthRegisterSuccessView: React.FC<Props> = ({
   onOpenMailApp,
   onProceedToSignIn,
   onSwitchToSetPassword,
+  onEditRegistration,
+  isDismissible = true,
   onClose,
 }) => (
   <View style={styles.registerSuccessContainer}>
@@ -56,24 +60,42 @@ export const AuthRegisterSuccessView: React.FC<Props> = ({
       <View
         style={[
           styles.successIconCircle,
-          { backgroundColor: isDark ? 'rgba(16, 47, 83, 0.4)' : '#F0FDF4' },
+          { backgroundColor: isDark ? 'rgba(16, 47, 83, 0.4)' : '#F5F7FA' },
         ]}
       >
-        <Ionicons name="mail-open" size={42} color="#102F53" />
+        <Ionicons
+          name={requiresEmailOtp ? 'mail-unread' : 'mail-open'}
+          size={42}
+          color={isDark ? '#FFFFFF' : '#102F53'}
+        />
         <View style={styles.successMiniBadge}>
-          <Ionicons name="checkmark-circle" size={20} color="#10B981" />
+          <Ionicons
+            name={requiresEmailOtp ? 'shield-checkmark' : 'checkmark-circle'}
+            size={20}
+            color="#E34234"
+          />
         </View>
       </View>
     </View>
 
     <Text style={[styles.successTitle, { color: colors.text }]}>
-      {isBangla ? 'রেজিস্ট্রেশন সফল হয়েছে!' : 'Registration Successful!'}
+      {requiresEmailOtp
+        ? isBangla
+          ? 'আপনার ইমেইল ভেরিফাই করুন'
+          : 'Verify Your Email Address'
+        : isBangla
+          ? 'রেজিস্ট্রেশন সফল হয়েছে!'
+          : 'Registration Successful!'}
     </Text>
 
     <Text style={[styles.successSubtitle, { color: colors.textMuted }]}>
-      {isBangla
-        ? 'আপনার অ্যাকাউন্টের একটি কনফার্মেশন ও অ্যাক্টিভেশন ইমেইল পাঠানো হয়েছে।'
-        : 'A confirmation & activation email has been sent to your registered address.'}
+      {requiresEmailOtp
+        ? isBangla
+          ? 'আপনার নিবন্ধিত ইমেইলে ৬-ডিজিটের ভেরিফিকেশন কোড পাঠানো হয়েছে। অ্যাকাউন্ট সক্রিয় করতে ১৫ মিনিটের মধ্যে নিচে কোডটি লিখুন।'
+          : 'We sent a 6-digit verification code to your email. Enter it below within 15 minutes to activate your account.'
+        : isBangla
+          ? 'আপনার অ্যাকাউন্টের একটি কনফার্মেশন ও অ্যাক্টিভেশন ইমেইল পাঠানো হয়েছে।'
+          : 'A confirmation & activation email has been sent to your registered address.'}
     </Text>
 
     <View
@@ -110,6 +132,137 @@ export const AuthRegisterSuccessView: React.FC<Props> = ({
       ) : null}
     </View>
 
+    {requiresEmailOtp && (
+      <View
+        style={[
+          styles.guidanceCard,
+          { backgroundColor: colors.surfaceSubtle, borderColor: colors.border },
+        ]}
+      >
+        <Text style={[styles.guidanceHeading, { color: colors.text }]}>
+          {isBangla
+            ? '৬-ডিজিটের ইমেইল ভেরিফিকেশন কোড লিখুন'
+            : 'Enter 6-Digit Email Verification Code'}
+        </Text>
+        {stagingOtpHint ? (
+          <View
+            style={[
+              styles.stagingOtpBanner,
+              {
+                backgroundColor: isDark ? 'rgba(16, 47, 83, 0.35)' : '#EFF6FF',
+                borderColor: colors.primary,
+              },
+            ]}
+          >
+            <Text style={[styles.stagingOtpBannerText, { color: colors.text }]} selectable>
+              {isBangla
+                ? `স্টেজিং টেস্ট ইমেইল কোড: ${stagingOtpHint}`
+                : `Staging QA Email Code: ${stagingOtpHint}`}
+            </Text>
+            <TouchableOpacity
+              style={[styles.stagingOtpUseBtn, { backgroundColor: '#102F53' }]}
+              onPress={() => {
+                triggerHaptic('selection');
+                setRegOtpCode(stagingOtpHint);
+                if (errorMessage) setErrorMessage(null);
+              }}
+              activeOpacity={0.85}
+              accessibilityRole="button"
+              accessibilityLabel={isBangla ? 'টেস্ট কোড বসান' : 'Use Staging Email Code'}
+            >
+              <Text style={styles.stagingOtpUseBtnText}>{isBangla ? 'কোড বসান' : 'Use Code'}</Text>
+            </TouchableOpacity>
+          </View>
+        ) : null}
+        <View
+          style={[
+            styles.inputWrapper,
+            { backgroundColor: colors.surfaceCard, borderColor: colors.border, marginBottom: 4 },
+          ]}
+        >
+          <Ionicons
+            name="shield-checkmark-outline"
+            size={18}
+            color={colors.primary}
+            style={styles.inputIcon}
+          />
+          <TextInput
+            style={[styles.input, { color: colors.text }]}
+            placeholder="123456"
+            placeholderTextColor={colors.textLight}
+            value={regOtpCode}
+            onChangeText={(val) => {
+              setRegOtpCode(val.replace(/\D/g, '').slice(0, 6));
+              if (errorMessage) setErrorMessage(null);
+            }}
+            keyboardType="number-pad"
+            autoComplete="one-time-code"
+            textContentType="oneTimeCode"
+            maxLength={6}
+            returnKeyType="done"
+            onSubmitEditing={onVerifyEmailOtp}
+            accessibilityLabel={
+              isBangla ? '৬-ডিজিটের ইমেইল ভেরিফিকেশন কোড' : '6-Digit Email Verification Code'
+            }
+          />
+        </View>
+        <TouchableOpacity
+          style={[styles.submitButton, { backgroundColor: '#102F53' }]}
+          onPress={onVerifyEmailOtp}
+          disabled={isVerifyingEmailOtp}
+          activeOpacity={0.88}
+          accessibilityRole="button"
+          accessibilityLabel={
+            isBangla ? 'কোড ভেরিফাই ও অ্যাকাউন্ট সক্রিয় করুন' : 'Verify Code & Activate Account'
+          }
+        >
+          {isVerifyingEmailOtp ? (
+            <ActivityIndicator color="#FFFFFF" size="small" />
+          ) : (
+            <Text style={[styles.submitButtonText, { color: '#FFFFFF' }]}>
+              {isBangla ? 'কোড ভেরিফাই ও অ্যাকাউন্ট সক্রিয় করুন' : 'Verify Code & Activate Account'}
+            </Text>
+          )}
+        </TouchableOpacity>
+
+        <TouchableOpacity
+          style={[
+            styles.resendCodeButton,
+            {
+              borderColor: colors.border,
+              backgroundColor: colors.surfaceCard,
+              opacity: isResendingEmailOtp || resendCooldownSeconds > 0 ? 0.6 : 1,
+            },
+          ]}
+          onPress={onResendEmailOtp}
+          disabled={isResendingEmailOtp || resendCooldownSeconds > 0}
+          activeOpacity={0.85}
+          accessibilityRole="button"
+          accessibilityState={{ disabled: isResendingEmailOtp || resendCooldownSeconds > 0 }}
+          accessibilityLabel={
+            isBangla ? 'ভেরিফিকেশন ইমেইল পুনরায় পাঠান' : 'Resend Verification Email'
+          }
+        >
+          {isResendingEmailOtp ? (
+            <ActivityIndicator color={colors.primary} size="small" />
+          ) : (
+            <>
+              <Ionicons name="refresh-outline" size={16} color={colors.primary} />
+              <Text style={[styles.resendCodeText, { color: colors.primary }]}>
+                {resendCooldownSeconds > 0
+                  ? isBangla
+                    ? `ইমেইল কোড পুনরায় পাঠান (${resendCooldownSeconds}s)`
+                    : `Resend Email Code (${resendCooldownSeconds}s)`
+                  : isBangla
+                    ? 'ভেরিফিকেশন ইমেইল পুনরায় পাঠান'
+                    : 'Resend Verification Email'}
+              </Text>
+            </>
+          )}
+        </TouchableOpacity>
+      </View>
+    )}
+
     <View
       style={[
         styles.guidanceCard,
@@ -117,7 +270,13 @@ export const AuthRegisterSuccessView: React.FC<Props> = ({
       ]}
     >
       <Text style={[styles.guidanceHeading, { color: colors.text }]}>
-        {isBangla ? 'পরবর্তী করণীয় ৩টি সহজ ধাপ:' : 'What to do next:'}
+        {requiresEmailOtp
+          ? isBangla
+            ? 'ইমেইল কোড না পেলে করণীয়:'
+            : 'Where to find your email code:'
+          : isBangla
+            ? 'পরবর্তী করণীয় ৩টি সহজ ধাপ:'
+            : 'What to do next:'}
       </Text>
 
       <View style={styles.guidanceStepRow}>
@@ -129,16 +288,24 @@ export const AuthRegisterSuccessView: React.FC<Props> = ({
             {isBangla ? '১. ইনবক্স চেক করুন' : '1. Check Your Inbox'}
           </Text>
           <Text style={[styles.guidanceStepBody, { color: colors.textMuted }]}>
-            {isBangla
-              ? 'থ্রাইভিং স্কিলস (Thriving Skills) থেকে পাঠানো স্বাগতম ও নিশ্চিতকরণ ইমেইলটি ওপেন করুন।'
-              : 'Open the welcome & confirmation email sent to your inbox from Thriving Skills.'}
+            {requiresEmailOtp
+              ? isBangla
+                ? 'থ্রাইভিং স্কিলস (Thriving Skills) থেকে পাঠানো ইমেইলটি খুলে ৬-ডিজিটের কোডটি কপি করুন।'
+                : 'Open the verification email from Thriving Skills and copy your 6-digit code.'
+              : isBangla
+                ? 'থ্রাইভিং স্কিলস (Thriving Skills) থেকে পাঠানো স্বাগতম ও নিশ্চিতকরণ ইমেইলটি ওপেন করুন।'
+                : 'Open the welcome & confirmation email sent to your inbox from Thriving Skills.'}
           </Text>
         </View>
       </View>
 
       <View style={styles.guidanceStepRow}>
         <View style={[styles.guidanceStepBadge, { backgroundColor: 'rgba(16, 47, 83, 0.12)' }]}>
-          <Ionicons name="file-tray-full-outline" size={14} color="#102F53" />
+          <Ionicons
+            name="file-tray-full-outline"
+            size={14}
+            color={isDark ? '#FFFFFF' : '#102F53'}
+          />
         </View>
         <View style={styles.guidanceStepContent}>
           <Text style={[styles.guidanceStepTitle, { color: colors.text }]}>
@@ -146,158 +313,32 @@ export const AuthRegisterSuccessView: React.FC<Props> = ({
           </Text>
           <Text style={[styles.guidanceStepBody, { color: colors.textMuted }]}>
             {isBangla
-              ? 'ইনবক্সে তাৎক্ষণিক না পেলে Spam বা Promotions ফোল্ডার দেখুন এবং "Not Spam" মার্ক করুন।'
-              : 'If not in your primary inbox, check your Spam, Junk, or Promotions tab.'}
+              ? 'ইনবক্সে তাৎক্ষণিক না পেলে Spam, Junk বা Promotions ফোল্ডার দেখুন অথবা উপরে পুণরায় পাঠান বাটনে ট্যাপ করুন।'
+              : 'If not in your primary inbox, check Spam, Junk, or Promotions, or tap Resend Verification Email above.'}
           </Text>
         </View>
       </View>
 
-      <View style={styles.guidanceStepRow}>
-        <View style={[styles.guidanceStepBadge, { backgroundColor: 'rgba(16, 185, 129, 0.12)' }]}>
-          <Ionicons name="key-outline" size={14} color="#10B981" />
+      {!requiresEmailOtp && (
+        <View style={styles.guidanceStepRow}>
+          <View style={[styles.guidanceStepBadge, { backgroundColor: 'rgba(16, 47, 83, 0.12)' }]}>
+            <Ionicons name="key-outline" size={14} color={isDark ? '#FFFFFF' : '#102F53'} />
+          </View>
+          <View style={styles.guidanceStepContent}>
+            <Text style={[styles.guidanceStepTitle, { color: colors.text }]}>
+              {isBangla ? '৩. লিংক ট্যাপ অথবা সাইন ইন' : '3. Tap Link or Sign In'}
+            </Text>
+            <Text style={[styles.guidanceStepBody, { color: colors.textMuted }]}>
+              {isBangla
+                ? 'ইমেইলে থাকা লিংকে ট্যাপ করলে সরাসরি অ্যাপে আপনার পাসওয়ার্ড নিশ্চিত হবে, অথবা নিচে সরাসরি সাইন ইন করুন।'
+                : 'Tapping the link in your email will open directly in this app to finalize access.'}
+            </Text>
+          </View>
         </View>
-        <View style={styles.guidanceStepContent}>
-          <Text style={[styles.guidanceStepTitle, { color: colors.text }]}>
-            {isBangla ? '৩. লিংক ট্যাপ অথবা সাইন ইন' : '3. Tap Link or Sign In'}
-          </Text>
-          <Text style={[styles.guidanceStepBody, { color: colors.textMuted }]}>
-            {isBangla
-              ? 'ইমেইলে থাকা লিংকে ট্যাপ করলে সরাসরি অ্যাপে আপনার পাসওয়ার্ড নিশ্চিত হবে, অথবা নিচে সরাসরি সাইন ইন করুন।'
-              : 'Tapping the link in your email will open directly in this app to finalize access.'}
-          </Text>
-        </View>
-      </View>
+      )}
     </View>
 
     <View style={styles.successActionsContainer}>
-      {requiresEmailOtp && (
-        <View
-          style={[
-            styles.guidanceCard,
-            { backgroundColor: colors.surfaceSubtle, borderColor: colors.border },
-          ]}
-        >
-          <Text style={[styles.guidanceHeading, { color: colors.text }]}>
-            {isBangla
-              ? '৬-ডিজিটের ইমেইল ভেরিফিকেশন কোড লিখুন'
-              : 'Enter 6-Digit Email Verification Code'}
-          </Text>
-          {stagingOtpHint ? (
-            <View
-              style={[
-                styles.stagingOtpBanner,
-                {
-                  backgroundColor: isDark ? 'rgba(16, 47, 83, 0.35)' : '#EFF6FF',
-                  borderColor: colors.primary,
-                },
-              ]}
-            >
-              <Text style={[styles.stagingOtpBannerText, { color: colors.text }]} selectable>
-                {isBangla
-                  ? `স্টেজিং টেস্ট ইমেইল কোড: ${stagingOtpHint}`
-                  : `Staging QA Email Code: ${stagingOtpHint}`}
-              </Text>
-              <TouchableOpacity
-                style={[styles.stagingOtpUseBtn, { backgroundColor: '#102F53' }]}
-                onPress={() => {
-                  triggerHaptic('selection');
-                  setRegOtpCode(stagingOtpHint);
-                  if (errorMessage) setErrorMessage(null);
-                }}
-                activeOpacity={0.85}
-                accessibilityRole="button"
-                accessibilityLabel={isBangla ? 'টেস্ট কোড বসান' : 'Use Staging Email Code'}
-              >
-                <Text style={styles.stagingOtpUseBtnText}>
-                  {isBangla ? 'কোড বসান' : 'Use Code'}
-                </Text>
-              </TouchableOpacity>
-            </View>
-          ) : null}
-          <View
-            style={[
-              styles.inputWrapper,
-              { backgroundColor: colors.surfaceCard, borderColor: colors.border, marginBottom: 8 },
-            ]}
-          >
-            <Ionicons
-              name="shield-checkmark-outline"
-              size={18}
-              color={colors.primary}
-              style={styles.inputIcon}
-            />
-            <TextInput
-              style={[styles.input, { color: colors.text }]}
-              placeholder="123456"
-              placeholderTextColor={colors.textLight}
-              value={regOtpCode}
-              onChangeText={(val) => {
-                setRegOtpCode(val.replace(/\D/g, '').slice(0, 6));
-                if (errorMessage) setErrorMessage(null);
-              }}
-              keyboardType="number-pad"
-              maxLength={6}
-              returnKeyType="done"
-              onSubmitEditing={onVerifyEmailOtp}
-            />
-          </View>
-          <TouchableOpacity
-            style={[styles.submitButton, { backgroundColor: '#102F53' }]}
-            onPress={onVerifyEmailOtp}
-            disabled={isVerifyingEmailOtp}
-            activeOpacity={0.88}
-            accessibilityRole="button"
-            accessibilityLabel={
-              isBangla ? 'কোড ভেরিফাই ও অ্যাকাউন্ট সক্রিয় করুন' : 'Verify Code & Activate Account'
-            }
-          >
-            {isVerifyingEmailOtp ? (
-              <ActivityIndicator color="#FFFFFF" size="small" />
-            ) : (
-              <Text style={[styles.submitButtonText, { color: '#FFFFFF' }]}>
-                {isBangla ? 'কোড ভেরিফাই ও অ্যাকাউন্ট সক্রিয় করুন' : 'Verify Code & Activate Account'}
-              </Text>
-            )}
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            style={[
-              styles.resendCodeButton,
-              {
-                borderColor: colors.border,
-                backgroundColor: colors.surfaceCard,
-                opacity: isResendingEmailOtp || resendCooldownSeconds > 0 ? 0.6 : 1,
-              },
-            ]}
-            onPress={onResendEmailOtp}
-            disabled={isResendingEmailOtp || resendCooldownSeconds > 0}
-            activeOpacity={0.85}
-            accessibilityRole="button"
-            accessibilityState={{ disabled: isResendingEmailOtp || resendCooldownSeconds > 0 }}
-            accessibilityLabel={
-              isBangla ? 'ভেরিফিকেশন ইমেইল পুনরায় পাঠান' : 'Resend Verification Email'
-            }
-          >
-            {isResendingEmailOtp ? (
-              <ActivityIndicator color={colors.primary} size="small" />
-            ) : (
-              <>
-                <Ionicons name="refresh-outline" size={16} color={colors.primary} />
-                <Text style={[styles.resendCodeText, { color: colors.primary }]}>
-                  {resendCooldownSeconds > 0
-                    ? isBangla
-                      ? `ইমেইল কোড পুনরায় পাঠান (${resendCooldownSeconds}s)`
-                      : `Resend Email Code (${resendCooldownSeconds}s)`
-                    : isBangla
-                      ? 'ভেরিফিকেশন ইমেইল পুনরায় পাঠান'
-                      : 'Resend Verification Email'}
-                </Text>
-              </>
-            )}
-          </TouchableOpacity>
-        </View>
-      )}
-
       <TouchableOpacity
         style={[styles.submitButton, { backgroundColor: '#E34234' }]}
         onPress={onOpenMailApp}
@@ -311,47 +352,73 @@ export const AuthRegisterSuccessView: React.FC<Props> = ({
         </Text>
       </TouchableOpacity>
 
-      <TouchableOpacity
-        style={[
-          styles.secondaryActionButton,
-          { borderColor: colors.border, backgroundColor: colors.surfaceCard },
-        ]}
-        onPress={onProceedToSignIn}
-        activeOpacity={0.85}
-        accessibilityRole="button"
-        accessibilityLabel={isBangla ? 'পাসওয়ার্ড দিয়ে সাইন ইন করুন' : 'Proceed to Sign In'}
-      >
-        <Ionicons name="log-in-outline" size={18} color={colors.primary} />
-        <Text style={[styles.secondaryActionText, { color: colors.primary }]}>
-          {isBangla ? 'পাসওয়ার্ড দিয়ে সাইন ইন করুন' : 'Proceed to Sign In'}
-        </Text>
-      </TouchableOpacity>
+      {requiresEmailOtp ? (
+        onEditRegistration ? (
+          <TouchableOpacity
+            style={[
+              styles.secondaryActionButton,
+              { borderColor: colors.border, backgroundColor: colors.surfaceCard },
+            ]}
+            onPress={onEditRegistration}
+            activeOpacity={0.85}
+            accessibilityRole="button"
+            accessibilityLabel={
+              isBangla ? 'ইমেইল ভুল হয়েছে? ফিরে গিয়ে সংশোধন করুন' : 'Wrong email? Go back & edit'
+            }
+          >
+            <Ionicons name="create-outline" size={18} color={colors.primary} />
+            <Text style={[styles.secondaryActionText, { color: colors.primary }]}>
+              {isBangla ? 'ইমেইল ভুল হয়েছে? ফিরে গিয়ে সংশোধন করুন' : 'Wrong email? Go back & edit'}
+            </Text>
+          </TouchableOpacity>
+        ) : null
+      ) : (
+        <>
+          <TouchableOpacity
+            style={[
+              styles.secondaryActionButton,
+              { borderColor: colors.border, backgroundColor: colors.surfaceCard },
+            ]}
+            onPress={onProceedToSignIn}
+            activeOpacity={0.85}
+            accessibilityRole="button"
+            accessibilityLabel={isBangla ? 'পাসওয়ার্ড দিয়ে সাইন ইন করুন' : 'Proceed to Sign In'}
+          >
+            <Ionicons name="log-in-outline" size={18} color={colors.primary} />
+            <Text style={[styles.secondaryActionText, { color: colors.primary }]}>
+              {isBangla ? 'পাসওয়ার্ড দিয়ে সাইন ইন করুন' : 'Proceed to Sign In'}
+            </Text>
+          </TouchableOpacity>
 
-      <TouchableOpacity
-        style={styles.keyEntryLink}
-        onPress={() => {
-          triggerHaptic('selection');
-          onSwitchToSetPassword();
-        }}
-        accessibilityRole="button"
-      >
-        <Text style={[styles.keyEntryLinkText, { color: colors.textMuted }]}>
-          {isBangla
-            ? 'ইমেইল লিংক কপি করেছেন? এখানে পেস্ট করুন'
-            : 'Have a link from email? Enter key here'}
-        </Text>
-      </TouchableOpacity>
+          <TouchableOpacity
+            style={styles.keyEntryLink}
+            onPress={() => {
+              triggerHaptic('selection');
+              onSwitchToSetPassword();
+            }}
+            accessibilityRole="button"
+          >
+            <Text style={[styles.keyEntryLinkText, { color: colors.textMuted }]}>
+              {isBangla
+                ? 'ইমেইল লিংক কপি করেছেন? এখানে পেস্ট করুন'
+                : 'Have a link from email? Enter key here'}
+            </Text>
+          </TouchableOpacity>
+        </>
+      )}
 
-      <TouchableOpacity
-        style={styles.textDismissButton}
-        onPress={onClose}
-        accessibilityRole="button"
-        accessibilityLabel={isBangla ? 'বন্ধ করুন' : 'Close and Browse'}
-      >
-        <Text style={[styles.textDismissText, { color: colors.textMuted }]}>
-          {isBangla ? 'পরে ভেরিফাই করব, বন্ধ করুন' : 'Verify Later, Continue Browsing'}
-        </Text>
-      </TouchableOpacity>
+      {isDismissible && (
+        <TouchableOpacity
+          style={styles.textDismissButton}
+          onPress={onClose}
+          accessibilityRole="button"
+          accessibilityLabel={isBangla ? 'বন্ধ করুন' : 'Close and Browse'}
+        >
+          <Text style={[styles.textDismissText, { color: colors.textMuted }]}>
+            {isBangla ? 'পরে ভেরিফাই করব, বন্ধ করুন' : 'Verify Later, Continue Browsing'}
+          </Text>
+        </TouchableOpacity>
+      )}
     </View>
   </View>
 );

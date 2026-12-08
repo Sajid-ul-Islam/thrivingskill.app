@@ -316,10 +316,22 @@ export class AuthService {
       } catch (companionErr: any) {
         // Fall back to LearnPress native registration endpoint only if companion route is absent (404/rest_no_route)
         if (companionErr?.status === 404 || companionErr?.code === 'rest_no_route') {
-          return await HttpClient.post(Endpoints.LEARNPRESS.TOKEN_REGISTER, payload, {
-            skipAuth: true,
-            timeoutMs: AUTH_MAIL_TIMEOUT_MS,
-          });
+          const fallbackUsername =
+            payload.username ||
+            `${
+              payload.email
+                .split('@')[0]
+                .toLowerCase()
+                .replace(/[^a-z0-9]/g, '') || 'student'
+            }${Math.floor(100 + Math.random() * 900)}`;
+          return await HttpClient.post(
+            Endpoints.LEARNPRESS.TOKEN_REGISTER,
+            { ...payload, username: fallbackUsername },
+            {
+              skipAuth: true,
+              timeoutMs: AUTH_MAIL_TIMEOUT_MS,
+            }
+          );
         }
         throw companionErr;
       }
