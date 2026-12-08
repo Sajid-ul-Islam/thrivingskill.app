@@ -280,6 +280,7 @@ const styles = StyleSheet.create({
   locationText: {
     fontSize: 11,
     fontWeight: '600',
+    flexShrink: 1,
   },
   avatar: {
     width: 60,
@@ -287,6 +288,7 @@ const styles = StyleSheet.create({
     borderRadius: 30,
     borderWidth: 1.5,
     borderColor: 'rgba(99, 102, 241, 0.25)',
+    flexShrink: 0,
   },
   avatarInitialsCircle: {
     alignItems: 'center',

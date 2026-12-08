@@ -776,7 +776,7 @@ const BrandDrawerContent: React.FC<BrandDrawerProps & { onDismissComplete: () =>
 
             {/* Dark Mode Toggle Row */}
             <TouchableOpacity style={styles.actionRow} onPress={toggleTheme}>
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+              <View style={styles.actionLeft}>
                 <Ionicons
                   name={isDark ? 'moon' : 'sunny'}
                   size={18}
@@ -798,7 +798,7 @@ const BrandDrawerContent: React.FC<BrandDrawerProps & { onDismissComplete: () =>
               style={styles.actionRow}
               onPress={() => setLanguage(language === 'en' ? 'bn' : 'en')}
             >
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+              <View style={styles.actionLeft}>
                 <Ionicons name="globe-outline" size={18} color={colors.primary} />
                 <Text style={[styles.actionLabel, { color: colors.text }]}>Language</Text>
               </View>
@@ -814,11 +814,13 @@ const BrandDrawerContent: React.FC<BrandDrawerProps & { onDismissComplete: () =>
               style={styles.actionRow}
               onPress={() => handleNav(() => onOpenUpdate?.())}
             >
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+              <View style={styles.actionLeft}>
                 <Ionicons name="cloud-download-outline" size={18} color="#10B981" />
                 <Text style={[styles.actionLabel, { color: colors.text }]}>Check OTA Updates</Text>
               </View>
-              <Text style={{ fontSize: 11, color: colors.textMuted }}>v{APP_VERSION}</Text>
+              <Text style={{ fontSize: 11, color: colors.textMuted, flexShrink: 0 }}>
+                v{APP_VERSION}
+              </Text>
             </TouchableOpacity>
 
             {/* Section 6: User Authentication & Logout */}
@@ -1090,11 +1092,13 @@ const styles = StyleSheet.create({
     borderRadius: shape.small,
     alignItems: 'center',
     justifyContent: 'center',
+    flexShrink: 0,
   },
   navLabel: {
     fontSize: 13.5,
     fontWeight: '600',
     flex: 1,
+    flexShrink: 1,
   },
   divider: {
     height: StyleSheet.hairlineWidth,
@@ -1107,6 +1111,7 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
     paddingHorizontal: 8,
     minHeight: 48,
+    gap: 8,
   },
   actionLeft: {
     flexDirection: 'row',
@@ -1125,6 +1130,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 8,
     paddingVertical: 3,
     borderRadius: shape.medium,
+    flexShrink: 0,
   },
   pillStateText: {
     fontSize: 10,

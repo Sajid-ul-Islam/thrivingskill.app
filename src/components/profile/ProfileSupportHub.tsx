@@ -309,6 +309,7 @@ export const ProfileSupportHub: React.FC<ProfileSupportHubProps> = ({
                 paddingHorizontal: 7,
                 paddingVertical: 2,
                 borderRadius: 8,
+                flexShrink: 0,
               }}
             >
               <Text style={{ color: '#FFFFFF', fontSize: 10, fontWeight: '800' }}>
@@ -396,6 +397,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     borderBottomWidth: StyleSheet.hairlineWidth,
     minHeight: MIN_TOUCH_TARGET,
+    gap: 10,
   },
   resourceLeft: {
     flexDirection: 'row',
@@ -410,6 +412,7 @@ const styles = StyleSheet.create({
     borderRadius: 10,
     alignItems: 'center',
     justifyContent: 'center',
+    flexShrink: 0,
   },
   resourceTextCol: {
     flex: 1,

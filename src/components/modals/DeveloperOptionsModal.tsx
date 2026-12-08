@@ -545,11 +545,13 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'center',
     marginBottom: 4,
+    gap: 10,
   },
   envOptionTitle: {
     fontSize: 13,
     fontWeight: '700',
     color: '#CBD5E1',
+    flexShrink: 1,
   },
   envOptionTitleActive: {
     color: '#10B981',
@@ -602,15 +604,20 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'center',
     paddingVertical: 4,
+    gap: 12,
   },
   infoKey: {
     fontSize: 12,
     color: '#94A3B8',
+    flexShrink: 0,
   },
   infoVal: {
     fontSize: 12,
     fontWeight: '600',
     color: '#F8FAFC',
+    flex: 1,
+    flexShrink: 1,
+    textAlign: 'right',
   },
   lockBtn: {
     flexDirection: 'row',

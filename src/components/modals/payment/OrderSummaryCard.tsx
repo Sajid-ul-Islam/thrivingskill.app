@@ -40,9 +40,13 @@ export const OrderSummaryCard: React.FC<OrderSummaryCardProps> = ({
         justifyContent: 'space-between',
         alignItems: 'center',
         marginBottom: 8,
+        gap: 8,
+        flexWrap: 'wrap',
       }}
     >
-      <Text style={[styles.orderSummaryTitle, { color: colors.text, marginBottom: 0 }]}>
+      <Text
+        style={[styles.orderSummaryTitle, { color: colors.text, marginBottom: 0, flexShrink: 1 }]}
+      >
         {isBangla ? 'আপনার অর্ডার' : 'Your order'}
       </Text>
       {isBundle && (
@@ -115,14 +119,17 @@ export const OrderSummaryCard: React.FC<OrderSummaryCardProps> = ({
               borderTopColor: colors.border,
               flexDirection: 'row',
               justifyContent: 'space-between',
+              gap: 8,
             }}
           >
-            <Text style={{ fontSize: 11, fontWeight: '700', color: '#10B981' }}>
+            <Text
+              style={{ fontSize: 11, fontWeight: '700', color: '#10B981', flex: 1, flexShrink: 1 }}
+            >
               {isBangla
                 ? `বান্ডেল ছাড় (${discountPercent}% OFF)`
                 : `Bundle Discount Applied (-${discountPercent}%)`}
             </Text>
-            <Text style={{ fontSize: 11, fontWeight: '800', color: '#10B981' }}>
+            <Text style={{ fontSize: 11, fontWeight: '800', color: '#10B981', flexShrink: 0 }}>
               {formattedDiscount}
             </Text>
           </View>

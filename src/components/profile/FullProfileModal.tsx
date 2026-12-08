@@ -733,15 +733,19 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
     paddingBottom: 12,
     borderBottomWidth: StyleSheet.hairlineWidth,
+    gap: 10,
   },
   headerTitleWrap: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
+    flex: 1,
+    minWidth: 0,
   },
   sheetTitle: {
     fontSize: 16,
     fontWeight: '800',
+    flexShrink: 1,
   },
   closeBtn: {
     width: 32,
@@ -749,6 +753,7 @@ const styles = StyleSheet.create({
     borderRadius: 16,
     alignItems: 'center',
     justifyContent: 'center',
+    flexShrink: 0,
   },
   scrollContent: {
     paddingHorizontal: 18,
@@ -865,19 +870,24 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     marginBottom: 8,
+    gap: 8,
   },
   completionLabelWrap: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
+    flex: 1,
+    minWidth: 0,
   },
   completionTitle: {
     fontSize: 13,
     fontWeight: '800',
+    flexShrink: 1,
   },
   completionPct: {
     fontSize: 14,
     fontWeight: '900',
+    flexShrink: 0,
   },
   trackBg: {
     width: '100%',
@@ -994,15 +1004,19 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     marginBottom: 12,
+    gap: 8,
+    flexWrap: 'wrap',
   },
   academicSectionTitle: {
     fontSize: 14,
     fontWeight: '800',
+    flexShrink: 1,
   },
   verifiedCredPill: {
     paddingHorizontal: 8,
     paddingVertical: 3,
     borderRadius: 6,
+    flexShrink: 0,
   },
   verifiedCredPillText: {
     fontSize: 10,

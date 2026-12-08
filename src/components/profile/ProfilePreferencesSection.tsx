@@ -438,9 +438,11 @@ export const ProfilePreferencesSection: React.FC<ProfilePreferencesSectionProps>
           >
             <View style={styles.settingLeft}>
               <Ionicons name="language" size={20} color={colors.primary} />
-              <Text style={[styles.settingLabel, { color: colors.text }]}>
-                {isBangla ? 'ভাষা (Language)' : 'Language'}
-              </Text>
+              <View style={styles.settingTextCol}>
+                <Text style={[styles.settingLabel, { color: colors.text }]}>
+                  {isBangla ? 'ভাষা (Language)' : 'Language'}
+                </Text>
+              </View>
             </View>
             <View style={[styles.langPill, { backgroundColor: colors.primaryLight }]}>
               <Text style={[styles.langPillText, { color: colors.primary }]}>
@@ -457,9 +459,11 @@ export const ProfilePreferencesSection: React.FC<ProfilePreferencesSectionProps>
                 size={20}
                 color={isDark ? colors.accent : colors.primary}
               />
-              <Text style={[styles.settingLabel, { color: colors.text }]}>
-                {isBangla ? 'ডার্ক মোড' : 'Dark Mode'}
-              </Text>
+              <View style={styles.settingTextCol}>
+                <Text style={[styles.settingLabel, { color: colors.text }]}>
+                  {isBangla ? 'ডার্ক মোড' : 'Dark Mode'}
+                </Text>
+              </View>
             </View>
             <Switch
               value={isDark}
@@ -591,9 +595,11 @@ export const ProfilePreferencesSection: React.FC<ProfilePreferencesSectionProps>
           >
             <View style={styles.settingLeft}>
               <Ionicons name="notifications-outline" size={20} color={colors.text} />
-              <Text style={[styles.settingLabel, { color: colors.text }]}>
-                {isBangla ? 'নোটিফিকেশন সেন্টার' : 'Notification Center'}
-              </Text>
+              <View style={styles.settingTextCol}>
+                <Text style={[styles.settingLabel, { color: colors.text }]}>
+                  {isBangla ? 'নোটিফিকেশন সেন্টার' : 'Notification Center'}
+                </Text>
+              </View>
             </View>
             <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />
           </TouchableOpacity>
@@ -758,7 +764,9 @@ export const ProfilePreferencesSection: React.FC<ProfilePreferencesSectionProps>
               <View style={styles.settingLeft}>
                 <Ionicons name="code-slash-outline" size={20} color="#E34234" />
                 <View style={styles.settingTextCol}>
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                  <View
+                    style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}
+                  >
                     <Text style={[styles.settingLabel, { color: colors.text }]}>
                       {isBangla ? 'ডেভেলপার অপশন সক্রিয়' : 'Developer Options Console'}
                     </Text>
@@ -881,9 +889,11 @@ export const ProfilePreferencesSection: React.FC<ProfilePreferencesSectionProps>
           >
             <View style={styles.settingLeft}>
               <Ionicons name="information-circle-outline" size={20} color={colors.primary} />
-              <Text style={[styles.settingLabel, { color: colors.text }]}>
-                About Thriving Skills (TSL)
-              </Text>
+              <View style={styles.settingTextCol}>
+                <Text style={[styles.settingLabel, { color: colors.text }]}>
+                  About Thriving Skills (TSL)
+                </Text>
+              </View>
             </View>
             <Text style={[styles.versionText, { color: colors.primary, fontWeight: '600' }]}>
               Vision & Values →
@@ -901,9 +911,11 @@ export const ProfilePreferencesSection: React.FC<ProfilePreferencesSectionProps>
           >
             <View style={styles.settingLeft}>
               <Ionicons name="people-outline" size={20} color="#E34234" />
-              <Text style={[styles.settingLabel, { color: colors.text }]}>
-                Founders & Leadership
-              </Text>
+              <View style={styles.settingTextCol}>
+                <Text style={[styles.settingLabel, { color: colors.text }]}>
+                  Founders & Leadership
+                </Text>
+              </View>
             </View>
             <Text style={[styles.versionText, { color: '#E34234', fontWeight: '600' }]}>
               Exec Board →
@@ -921,9 +933,11 @@ export const ProfilePreferencesSection: React.FC<ProfilePreferencesSectionProps>
           >
             <View style={styles.settingLeft}>
               <Ionicons name="shield-checkmark-outline" size={20} color={colors.primary} />
-              <Text style={[styles.settingLabel, { color: colors.text }]}>
-                Trusted Partners & MoUs
-              </Text>
+              <View style={styles.settingTextCol}>
+                <Text style={[styles.settingLabel, { color: colors.text }]}>
+                  Trusted Partners & MoUs
+                </Text>
+              </View>
             </View>
             <Text style={[styles.versionText, { color: colors.primary, fontWeight: '600' }]}>
               Universities & a2i →
@@ -954,7 +968,11 @@ export const ProfilePreferencesSection: React.FC<ProfilePreferencesSectionProps>
           >
             <View style={styles.settingLeft}>
               <Ionicons name="document-text-outline" size={20} color={colors.textMuted} />
-              <Text style={[styles.settingLabel, { color: colors.text }]}>Terms & Conditions</Text>
+              <View style={styles.settingTextCol}>
+                <Text style={[styles.settingLabel, { color: colors.text }]}>
+                  Terms & Conditions
+                </Text>
+              </View>
             </View>
             <Ionicons name="chevron-forward" size={16} color={colors.textMuted} />
           </TouchableOpacity>
@@ -970,7 +988,9 @@ export const ProfilePreferencesSection: React.FC<ProfilePreferencesSectionProps>
           >
             <View style={styles.settingLeft}>
               <Ionicons name="shield-outline" size={20} color={colors.textMuted} />
-              <Text style={[styles.settingLabel, { color: colors.text }]}>Privacy Policy</Text>
+              <View style={styles.settingTextCol}>
+                <Text style={[styles.settingLabel, { color: colors.text }]}>Privacy Policy</Text>
+              </View>
             </View>
             <Ionicons name="chevron-forward" size={16} color={colors.textMuted} />
           </TouchableOpacity>
@@ -992,9 +1012,11 @@ export const ProfilePreferencesSection: React.FC<ProfilePreferencesSectionProps>
           >
             <View style={styles.settingLeft}>
               <Ionicons name="person-remove-outline" size={20} color={colors.textMuted} />
-              <Text style={[styles.settingLabel, { color: colors.text }]}>
-                {t('dataDeletionRequestWeb')}
-              </Text>
+              <View style={styles.settingTextCol}>
+                <Text style={[styles.settingLabel, { color: colors.text }]}>
+                  {t('dataDeletionRequestWeb')}
+                </Text>
+              </View>
             </View>
             <Ionicons name="open-outline" size={16} color={colors.textMuted} />
           </TouchableOpacity>
@@ -1024,9 +1046,11 @@ export const ProfilePreferencesSection: React.FC<ProfilePreferencesSectionProps>
             >
               <View style={styles.settingLeft}>
                 <Ionicons name="trash-outline" size={20} color={colors.danger} />
-                <Text style={[styles.settingLabel, { color: colors.danger, fontWeight: '700' }]}>
-                  {t('deleteAccount')}
-                </Text>
+                <View style={styles.settingTextCol}>
+                  <Text style={[styles.settingLabel, { color: colors.danger, fontWeight: '700' }]}>
+                    {t('deleteAccount')}
+                  </Text>
+                </View>
               </View>
               <Ionicons name="chevron-forward" size={16} color={colors.danger} />
             </TouchableOpacity>
@@ -1153,6 +1177,7 @@ const styles = StyleSheet.create({
   settingLabel: {
     fontSize: 14,
     fontWeight: '500',
+    flexShrink: 1,
   },
   settingSubtext: {
     fontSize: 11,
@@ -1162,6 +1187,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
     paddingVertical: 4,
     borderRadius: 10,
+    flexShrink: 0,
   },
   langPillText: {
     fontSize: 12,
@@ -1251,6 +1277,7 @@ const styles = StyleSheet.create({
   },
   corpInfo: {
     flex: 1,
+    minWidth: 0,
   },
   corpTitle: {
     fontSize: 14,
@@ -1263,5 +1290,7 @@ const styles = StyleSheet.create({
   },
   versionText: {
     fontSize: 12,
+    flexShrink: 0,
+    textAlign: 'right',
   },
 });
