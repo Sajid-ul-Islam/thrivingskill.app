@@ -29,6 +29,7 @@ jobs:
   staging-integration:
     name: Staging Backend Integration & E2E Journey
     runs-on: ubuntu-latest
+    environment: staging
     timeout-minutes: 10
     steps:
       - name: Checkout repository
@@ -48,6 +49,7 @@ jobs:
           STAGING_TEST_USERNAME: ${{ secrets.STAGING_TEST_USERNAME }}
           STAGING_TEST_PASSWORD: ${{ secrets.STAGING_TEST_PASSWORD }}
           STAGING_JOURNEY_COURSE_ID: ${{ secrets.STAGING_JOURNEY_COURSE_ID }}
+          STAGING_WAF_BYPASS_TOKEN: ${{ secrets.STAGING_WAF_BYPASS_TOKEN }}
         run: |
           ARGS=""
           if [ "${GITHUB_EVENT_NAME}" != "workflow_dispatch" ] || [ "${{ inputs.strict_companion }}" != "false" ]; then

@@ -43,6 +43,7 @@ const STRICT_COMPANION = process.argv.includes('--strict-companion');
 const RUN_JOURNEY = process.argv.includes('--journey');
 const ALLOW_UNAUTH_SKIP = process.argv.includes('--allow-unauthenticated-skip');
 const ALLOW_PROD_JOURNEY = process.argv.includes('--allow-production-journey');
+const STAGING_WAF_BYPASS_TOKEN = process.env.STAGING_WAF_BYPASS_TOKEN?.trim();
 const EXPECTED_PLUGIN_VERSION =
   getFlagValue('--expected-plugin-version') ||
   process.env.EXPECTED_PLUGIN_VERSION ||
@@ -50,6 +51,7 @@ const EXPECTED_PLUGIN_VERSION =
 const REQUEST_TIMEOUT_MS = Number(process.env.STAGING_TIMEOUT_MS || 45000);
 
 const IS_PRODUCTION_TARGET = /^https?:\/\/(www\.)?thrivingskill\.com$/i.test(BASE_URL);
+const IS_STAGING_TARGET = /^https?:\/\/staging\.thrivingskill\.com$/i.test(BASE_URL);
 
 const results = [];
 const diagnostics = {
@@ -92,6 +94,9 @@ async function httpJson(urlPath, options = {}) {
           'Content-Type': 'application/json',
           'User-Agent': `ThrivingSkillsApp/${PKG_VERSION} (Layer2-Staging-QA)`,
           ...(fetchOptions.headers || {}),
+          ...(IS_STAGING_TARGET && STAGING_WAF_BYPASS_TOKEN
+            ? { 'X-ThrivingSkills-CI-Bypass': STAGING_WAF_BYPASS_TOKEN }
+            : {}),
         },
       });
       const text = await res.text();
@@ -151,10 +156,8 @@ async function runRouteAndHealthChecks() {
     const indexRes = await httpJson('/wp-json');
     if (!indexRes.ok || !indexRes.json || !indexRes.json.routes) {
       const blockingStatus = indexRes.status || tsIndexRes.status || lpIndexRes.status;
-      const wafHint =
-        blockingStatus === 403
-          ? ' (HTTP 403 from edge WAF/firewall — allowlist CI runner IPs or custom bypass rule on Staging)'
-          : '';
+      const edgeWafBlocked = diagnostics.wafBlockedPaths.size > 0;
+      const wafHint = edgeWafBlocked ? ' (non-WordPress HTTP 403 from edge WAF/firewall)' : '';
       record(
         'Health',
         'WP REST Discovery Index',
@@ -165,10 +168,9 @@ async function runRouteAndHealthChecks() {
         discoveredRoutes: [],
         lpCourses: [],
         feedCourses: [],
-        discoveryBlockedReason:
-          blockingStatus === 403
-            ? 'REST discovery blocked by HTTP 403 (edge WAF/firewall)'
-            : `REST discovery failed (${indexRes.error || `HTTP ${blockingStatus}`})`,
+        discoveryBlockedReason: edgeWafBlocked
+          ? 'REST discovery blocked by edge WAF HTTP 403'
+          : `REST discovery failed (${indexRes.error || `HTTP ${blockingStatus}`})`,
       };
     }
     discoveredRoutes = Object.keys(indexRes.json.routes);
@@ -1047,9 +1049,16 @@ async function main() {
 
   const { discoveredRoutes, lpCourses, feedCourses, discoveryBlockedReason = '' } =
     await runRouteAndHealthChecks();
-  await runAuthBoundaryChecks(discoveredRoutes, lpCourses, feedCourses, discoveryBlockedReason);
-  if (RUN_JOURNEY) {
-    await runCourseE2EJourney(discoveredRoutes, lpCourses, feedCourses);
+  if (discoveryBlockedReason) {
+    record('Auth Security', 'REST Auth Boundary Checks', 'SKIP', discoveryBlockedReason);
+    if (RUN_JOURNEY) {
+      record('E2E Journey', 'Authenticated Course Journey', 'SKIP', discoveryBlockedReason);
+    }
+  } else {
+    await runAuthBoundaryChecks(discoveredRoutes, lpCourses, feedCourses, discoveryBlockedReason);
+    if (RUN_JOURNEY) {
+      await runCourseE2EJourney(discoveredRoutes, lpCourses, feedCourses);
+    }
   }
 
   const passed = results.filter((r) => r.status === 'PASS').length;
@@ -1072,12 +1081,15 @@ async function main() {
       for (const p of samplePaths) {
         console.log(`    - ${p}`);
       }
-      console.log('  Action (Cloudflare WAF Custom Rule / Skip Rule on target host):');
-      console.log('    Allowlist / skip Bot Fight & Managed WAF challenges for REST API paths:');
-      console.log('      - /wp-json/');
-      console.log('      - /wp-json/thrivingskill/v1/*');
-      console.log('      - /wp-json/learnpress/v1/*');
-      console.log('      - /wp-json/wc/store/v1/*');
+      console.log('  Action (Cloudflare + GitHub Actions):');
+      console.log('    1. Set GitHub Actions secret STAGING_WAF_BYPASS_TOKEN to a long random value.');
+      console.log('    2. Add a host-scoped Cloudflare rule for staging.thrivingskill.com /wp-json/*');
+      console.log('       that matches header X-ThrivingSkills-CI-Bypass against that secret.');
+      console.log('    3. Skip only the WAF/Bot Fight checks blocking this trusted CI request.');
+      if (!STAGING_WAF_BYPASS_TOKEN) {
+        console.log('    No bypass token is configured in this run, so REST requests remain blocked.');
+      }
+      console.log('    Keep WordPress authentication and authorization enabled.');
     }
 
     if (diagnostics.missingTestCredentials) {

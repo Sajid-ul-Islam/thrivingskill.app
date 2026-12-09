@@ -64,6 +64,16 @@ Workflow: [`.github/workflows/staging-e2e.yml`](../.github/workflows/staging-e2e
   9. Mandatory/course review submission (`/thrivingskill/v1/courses/{id}/submit-review` or LP `/learnpress/v1/review/submit`)
   10. Certificate verification (`GET /thrivingskill/v1/certificates/verify`)
 
+### Cloudflare WAF Access for CI
+
+Staging integration checks need access to WordPress REST endpoints through the staging WAF. Avoid allowlisting GitHub-hosted runner IPs because they change. Configure a long random `STAGING_WAF_BYPASS_TOKEN` secret in the GitHub Actions staging environment, then add a Cloudflare custom rule scoped to `staging.thrivingskill.com` and `/wp-json/*` that matches the `X-ThrivingSkills-CI-Bypass` request header. Configure it to skip only the WAF or Bot Fight checks blocking that trusted request. The integration runner and staging plugin deployment parity check send this header only when the secret is set. WordPress route authentication and authorization must remain enabled. When REST discovery is blocked, the suite fails that health check and skips dependent checks rather than reporting misleading per-route failures.
+
+Example Cloudflare expression (replace the quoted value with the same secret stored in GitHub):
+
+```text
+(http.host eq "staging.thrivingskill.com" and starts_with(http.request.uri.path, "/wp-json/") and http.request.headers["x-thrivingskills-ci-bypass"][0] eq "YOUR_RANDOM_TOKEN")
+```
+
 > **Important Note on Paid Gateway Redirects**: Live bKash/Nagad/card redirects through SSLCommerz require human/OTP gateway interaction and are therefore verified in **Layer 3 (Real Physical Device QA)** rather than headless Node requests.
 
 ---

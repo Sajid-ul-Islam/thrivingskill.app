@@ -176,6 +176,7 @@ jobs:
         if: ${{ inputs.run_parity_check == true }}
         env:
           TARGET_URL: ${{ inputs.environment == 'production' && 'https://thrivingskill.com' || 'https://staging.thrivingskill.com' }}
+          STAGING_WAF_BYPASS_TOKEN: ${{ secrets.STAGING_WAF_BYPASS_TOKEN }}
         run: |
           # Strictly read-only / unauthenticated check (never passes --journey or requires test credentials),
           # so missing test secrets can never roll back a healthy production plugin deployment.
