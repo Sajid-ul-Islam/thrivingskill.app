@@ -46,6 +46,7 @@ export const AppModalHost: React.FC<AppModalHostProps> = ({
   const {
     isAuthenticated,
     isLoading: isAuthLoading,
+    isGuest,
     isAuthModalVisible,
     setAuthModalVisible,
     sessionExpiredNotice,
@@ -91,7 +92,8 @@ export const AppModalHost: React.FC<AppModalHostProps> = ({
     minimizePlayer,
   ]);
 
-  const isAuthOpen = isAuthModalVisible || (!isAuthenticated && !isAuthLoading && !isSplashVisible);
+  const isAuthOpen =
+    isAuthModalVisible || (!isAuthenticated && !isGuest && !isAuthLoading && !isSplashVisible);
 
   return (
     <>

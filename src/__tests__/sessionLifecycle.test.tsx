@@ -59,9 +59,11 @@ const AuthHarness: React.FC = () => {
     isAuthenticated,
     user,
     token,
+    isGuest,
     isAuthModalVisible,
     sessionExpiredNotice,
     setAuthModalVisible,
+    logout,
   } = useAuth();
 
   return (
@@ -70,9 +72,11 @@ const AuthHarness: React.FC = () => {
       <Text testID="auth-authenticated">{String(isAuthenticated)}</Text>
       <Text testID="auth-user">{user ? String(user.username || user.id) : 'none'}</Text>
       <Text testID="auth-token">{token ?? 'none'}</Text>
+      <Text testID="auth-guest">{String(isGuest)}</Text>
       <Text testID="auth-modal-visible">{String(isAuthModalVisible)}</Text>
       <Text testID="auth-expired-notice">{String(sessionExpiredNotice)}</Text>
       <TouchableOpacity testID="close-modal" onPress={() => setAuthModalVisible(false)} />
+      <TouchableOpacity testID="logout" onPress={() => void logout()} />
     </View>
   );
 };
@@ -275,5 +279,41 @@ describe('Session lifecycle: launch validation, no ts_session_ fallback, and cen
     expect(screen.getByTestId('auth-user').props.children).toBe('offline_learner');
     expect(screen.getByTestId('auth-token').props.children).toBe(activeToken);
     expect(screen.getByTestId('auth-modal-visible').props.children).toBe('false');
+  });
+
+  it('clears the live session and opens sign-in even when SecureStore is unavailable', async () => {
+    const nowSec = Math.floor(Date.now() / 1000);
+    const activeToken = makeSignedMockJwt({
+      iss: 'tsmb',
+      sub: 789,
+      iat: nowSec,
+      exp: nowSec + 604800,
+    });
+    await AsyncStorage.setItem(
+      '@thrivingskill_auth_user',
+      JSON.stringify({ id: 789, username: 'logout_learner', email: 'logout@example.com' })
+    );
+    await SecureStorageService.setAuthToken(activeToken);
+    const fetchMock = globalThis.fetch as jest.Mock;
+    fetchMock.mockResolvedValueOnce(makeJsonResponse({ id: 789, slug: 'logout_learner' }, 200));
+
+    await flushRender();
+    await waitFor(() => {
+      expect(screen.getByTestId('auth-authenticated').props.children).toBe('true');
+    });
+
+    jest.spyOn(SecureStorageService, 'getAuthToken').mockRejectedValueOnce(new Error('Store unavailable'));
+    await act(async () => {
+      fireEvent.press(screen.getByTestId('logout'));
+    });
+
+    await waitFor(() => {
+      expect(screen.getByTestId('auth-authenticated').props.children).toBe('false');
+      expect(screen.getByTestId('auth-token').props.children).toBe('none');
+      expect(screen.getByTestId('auth-guest').props.children).toBe('false');
+      expect(screen.getByTestId('auth-modal-visible').props.children).toBe('true');
+    });
+    expect(SecureStorageService.getAuthToken).not.toHaveBeenCalled();
+    expect(await AsyncStorage.getItem('@thrivingskill_auth_user')).toBeNull();
   });
 });

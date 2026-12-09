@@ -123,15 +123,20 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, []);
 
   const clearPersistedSession = useCallback(async () => {
-    try {
-      await Promise.all([
-        AsyncStorage.removeItem(AUTH_USER_STORAGE_KEY),
-        AsyncStorage.removeItem(AUTH_TOKEN_STORAGE_KEY),
-        SecureStorageService.removeAuthToken(),
-        AsyncStorage.removeItem(AUTH_ADMIN_BYPASS_KEY),
-        AsyncStorage.removeItem(ALT_ADMIN_BYPASS_KEY),
-      ]);
-    } catch {}
+    const results = await Promise.allSettled([
+      AsyncStorage.removeItem(AUTH_USER_STORAGE_KEY),
+      AsyncStorage.removeItem(AUTH_TOKEN_STORAGE_KEY),
+      SecureStorageService.removeAuthToken(),
+      AsyncStorage.removeItem(AUTH_ADMIN_BYPASS_KEY),
+      AsyncStorage.removeItem(ALT_ADMIN_BYPASS_KEY),
+    ]);
+    const failure = results.find(
+      (result): result is PromiseRejectedResult => result.status === 'rejected'
+    );
+    if (failure) {
+      console.warn('Failed to clear one or more persisted session values:', failure.reason);
+      TelemetryService.captureException(failure.reason, { operation: 'clear_persisted_session' });
+    }
   }, []);
 
   const clearSessionAndPromptLogin = useCallback(
@@ -623,7 +628,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const logout = async () => {
-    const currentToken = tokenRef.current || (await SecureStorageService.getAuthToken());
+    // Session teardown must never depend on SecureStore being readable. In particular,
+    // do not await storage before clearing the live session: a storage failure must not
+    // leave a learner authenticated.
+    const currentToken = tokenRef.current;
     activeSessionRef.current = false;
     isHandlingUnauthorizedRef.current = false;
     userRef.current = null;
@@ -634,10 +642,17 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     TelemetryService.setUser(null);
     setToken(null);
     setUser(null);
-    setIsGuest(true);
+    setIsGuest(false);
+    setAuthModalVisible(true);
+
+    // Local cleanup and server-side revocation are best effort. The learner is already
+    // signed out locally and presented with sign-in if either operation fails.
     await clearPersistedSession();
     if (isValidSessionTokenFormat(currentToken)) {
-      void AuthService.revokeToken(currentToken);
+      void AuthService.revokeToken(currentToken).catch((error) => {
+        console.warn('Failed to revoke the server session after local logout:', error);
+        TelemetryService.captureException(error, { operation: 'revoke_token_after_logout' });
+      });
     }
   };
 

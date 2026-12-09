@@ -10,6 +10,7 @@ import {
   Animated,
   useWindowDimensions,
   Linking,
+  Alert,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -156,6 +157,24 @@ const BrandDrawerContent: React.FC<BrandDrawerProps & { onDismissComplete: () =>
 
   const handleCallHelpline = () => {
     Linking.openURL('tel:01312100288').catch(() => {});
+  };
+
+  const handleSignOut = async () => {
+    onClose();
+    try {
+      await logout();
+    } catch (error) {
+      // Logout has already cleared local state before any fallible cleanup. This is a
+      // last-resort message for unexpected programming failures rather than a silent
+      // rejected promise after the drawer has closed.
+      console.warn('[BrandDrawer] Logout error:', error);
+      Alert.alert(
+        isBangla ? 'সাইন আউট সম্পন্ন হয়নি' : 'Sign out needs attention',
+        isBangla
+          ? 'অ্যাপটি সাইন আউট সম্পন্ন করতে পারেনি। অনুগ্রহ করে আবার চেষ্টা করুন।'
+          : 'The app could not complete sign out. Please try again.'
+      );
+    }
   };
 
   return (
@@ -841,8 +860,7 @@ const BrandDrawerContent: React.FC<BrandDrawerProps & { onDismissComplete: () =>
                     },
                   ]}
                   onPress={() => {
-                    onClose();
-                    logout();
+                    void handleSignOut();
                   }}
                   activeOpacity={0.88}
                   accessibilityRole="button"

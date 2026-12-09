@@ -152,6 +152,12 @@ export function useProfileScreenState(onNavigateTab: (tab: any) => void) {
       onNavigateTab('Home');
     } catch (e) {
       console.warn('[ProfileScreen] Logout error:', e);
+      Alert.alert(
+        isBangla ? 'সাইন আউট সম্পন্ন হয়নি' : 'Sign out needs attention',
+        isBangla
+          ? 'অ্যাপটি সাইন আউট সম্পন্ন করতে পারেনি। অনুগ্রহ করে আবার চেষ্টা করুন।'
+          : 'The app could not complete sign out. Please try again.'
+      );
     }
   };
 

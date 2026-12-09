@@ -53,6 +53,7 @@ import { AppModalHost } from './src/components/common/AppModalHost';
 import { AppUpdateService } from './src/services/appUpdateService';
 import * as Sentry from '@sentry/react-native';
 import { TelemetryService } from './src/services/telemetry/telemetryService';
+import { installGlobalErrorHandlers } from './src/services/telemetry/globalErrorHandlers';
 import { PushNotificationService } from './src/services/notifications/pushNotificationService';
 import { HabitNotificationQueue } from './src/services/notifications/habitNotificationQueue';
 import { StorageSanitizer } from './src/services/storage/storageSanitizer';
@@ -60,6 +61,7 @@ import { Env } from './src/config/env';
 import { hydrateSplashCache } from './src/services/splash/splashCacheService';
 
 TelemetryService.initialize();
+installGlobalErrorHandlers();
 
 // Ensure browser omits external Referer on Web to prevent CDN hotlink blocks (Cloudflare 403)
 if (Platform.OS === 'web' && typeof document !== 'undefined') {
